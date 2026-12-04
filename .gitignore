@@ -17,6 +17,8 @@ Thumbs.db
 CLAUDE.md
 .claude/
 # Werkzeuge: Insel-Generator, Vorschaubilder, Screenshots (npm run models / previews / shot)
-tools/
-# Blockbench-Quellen der Inseln + Pixeltextur (die fertigen Modelle liegen in public/models/)
-models/
+# Führender Schrägstrich = nur der Ordner im Projektwurzelverzeichnis.
+/tools/
+# Blockbench-Quellen der Inseln + Pixeltextur. WICHTIG: mit Schrägstrich, sonst würde auch public/models/
+# (die fertigen Modelle, die die App lädt) ignoriert – dann bliebe die Seite auf GitHub Pages weiß.
+/models/
