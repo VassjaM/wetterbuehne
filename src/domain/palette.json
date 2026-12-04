@@ -1,0 +1,48 @@
+{
+  "_info": "Wetterbühne-Palette (Leitbild: pic/). 8 Spalten, je Farbe ein 16×16-Pixelmuster; Reihenfolge = Position in palette.png (Zeile für Zeile). Wird von tools/build-placeholders.mjs und vom Code gelesen. Anthrazit + Papier als Basis, Rot als Akzent, Blau nur für Wasser, gedämpftes Salbeigrün für Natur.",
+  "columns": 8,
+  "colors": {
+    "sand": "#e3dccb",
+    "sand_dunkel": "#cfc6b0",
+    "erde": "#4a4440",
+    "erde_dunkel": "#34302d",
+    "gras": "#a3ad8c",
+    "baum": "#3f4a3a",
+    "baum_hell": "#57644f",
+    "gras_hell": "#b9c2a2",
+
+    "rot": "#ff3b2f",
+    "rot_dunkel": "#c9271d",
+    "wand": "#f4f3ef",
+    "holz": "#3a3532",
+    "stein": "#a9a7a0",
+    "stein_dunkel": "#6a6964",
+    "gold": "#ffc94a",
+    "fenster": "#ffd27a",
+
+    "wasser": "#2f8bff",
+    "wasser_dunkel": "#1f5fbf",
+    "eis": "#dfeaf5",
+    "schnee": "#ffffff",
+    "wolke_hell": "#e6e5e0",
+    "wolke": "#2c2c2e",
+    "nacht": "#121214",
+    "tinte": "#1c1c1e",
+
+    "laub": "#7c9a45",
+    "laub_hell": "#b3c75a",
+    "laub_dunkel": "#3e5a2e",
+    "rinde": "#93703f",
+    "rinde_dunkel": "#5c3f27",
+    "fels": "#9a9aa6",
+    "fels_dunkel": "#62647a",
+    "moos": "#9db454",
+
+    "kristall": "#62d2ff",
+    "ranke": "#8ea548",
+    "strand": "#dcc296",
+    "strand_dunkel": "#b99a68",
+    "rosa": "#e8b9b4",
+    "rosa_dunkel": "#c48d8a"
+  }
+}

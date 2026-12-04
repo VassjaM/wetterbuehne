@@ -1,0 +1,122 @@
+/*
+ * Wetterbühne – Design-Tokens
+ * Richtung (siehe pic/): neutrales Papiergrau, Anthrazit als Hauptfarbe, Rot nur als Akzent (Sonne, Hervorhebung),
+ * Blau nur für Regen/Wasser. Ruhige Flächen ohne Rahmen, Pixel-Schrift für Labels, Mono für Daten,
+ * schmale Display-Schrift für die große Temperatur.
+ */
+
+/* Registrierte Werte lassen sich per CSS-Transition weich überblenden (Hintergrund, Schriftgewicht). */
+@property --sky-top {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #f1f0ec;
+}
+@property --sky-bottom {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #e6e5e0;
+}
+@property --temp-weight {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 560;
+}
+
+:root {
+  /* Grundpalette */
+  --anthrazit: #1c1c1e;
+  --rot: #ff3b2f;
+  --blau: #2f8bff;
+  --gelb: #ffc94a;
+
+  /* Rollen – Tag (dunkle Schrift auf hellem Papier) */
+  --ink: var(--anthrazit);
+  /* ≥ 4,5:1 auch auf bedecktem Himmel (#d6d6d2) – vorher #85847f mit nur 2,6–3:1 */
+  --ink-soft: #5c5b56;
+  --ink-faint: #b3b2ad;
+  --surface: color-mix(in srgb, #dddcd7 78%, transparent);
+  --surface-solid: #e4e3de;
+  --surface-ink: var(--anthrazit);
+  --sheet: #efeeea;
+  --leader: #b9b8b2;
+  --chip: var(--anthrazit);
+  --chip-ink: #f4f3ef;
+  --accent: var(--rot);
+  --rain: var(--blau);
+  /* Regen als Text/Icon auf hellem Grund: dunkleres Blau für genug Kontrast (--rain bleibt für Flächen/Balken) */
+  --rain-ink: #1052b4;
+  /* Helle, leicht durchscheinende Fläche unter dem Stundenstreifen der Startseite */
+  --strip: color-mix(in srgb, #fbfaf7 72%, transparent);
+  --focus: var(--blau);
+  /* Extrusion der großen Temperatur */
+  --temp-face: #2a2a2c;
+  --temp-side: #121213;
+  --glyph-cloud: var(--anthrazit);
+  --glyph-moon: var(--anthrazit);
+
+  /* Typografie */
+  --font-temp: 'Oswald Variable', 'Oswald', 'Arial Narrow', sans-serif;
+  --font-pixel: 'Pixelify Sans Variable', 'Pixelify Sans', ui-monospace, monospace;
+  /* Wetterbeschreibung („Bedeckt"): kantig wie PS1-Menüs, aber glatt und gut lesbar */
+  --font-display: 'Chakra Petch', 'Pixelify Sans Variable', ui-sans-serif, sans-serif;
+  --font-mono:
+    'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Consolas, monospace;
+  --fs-temp: clamp(5rem, min(38vw, 18dvh), 16rem);
+  --fs-xl: clamp(1.5rem, 6.4vw, 1.875rem);
+  --fs-l: 1.0625rem;
+  --fs-m: 0.875rem;
+  --fs-s: 0.8125rem;
+  --fs-xs: 0.6875rem;
+  --track: 0.12em;
+
+  /* Formen */
+  --radius: 16px;
+  --shadow-soft: 0 10px 30px -12px rgba(28, 28, 30, 0.35);
+
+  /* Abstände & Safe Areas */
+  --gutter: 20px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --sky-duration: 2.4s;
+
+  color-scheme: light;
+}
+
+/* Nacht / dunkles Wetter: helle Schrift auf Anthrazit – gesteuert per data-tone aus dem Szenenzustand */
+:root[data-tone='light'] {
+  --ink: #efeee9;
+  --ink-soft: #a3a29d;
+  --ink-faint: #55544f;
+  --surface: color-mix(in srgb, #2a2a2c 80%, transparent);
+  --surface-solid: #262628;
+  --surface-ink: #efeee9;
+  --sheet: #1f1f21;
+  --leader: #48474a;
+  --chip: #efeee9;
+  --chip-ink: #18181a;
+  --focus: #6aa9ff;
+  --rain-ink: #6eaeff;
+  --strip: color-mix(in srgb, #2c2c2f 82%, transparent);
+  --temp-face: #ecebe6;
+  --temp-side: #8a8984;
+  --glyph-cloud: #d9d8d3;
+  --glyph-moon: #efeee9;
+  --shadow-soft: 0 10px 30px -12px rgba(0, 0, 0, 0.7);
+  color-scheme: dark;
+}
+
+:root[data-reduced-motion='true'] {
+  --sky-duration: 0.6s;
+}
+
+/* Nur Entwicklung (?shot): Übergänge aus, damit Screenshots den Endzustand zeigen */
+:root[data-shot] {
+  --sky-duration: 0s;
+}
+:root[data-shot] .stage {
+  transition: none;
+}

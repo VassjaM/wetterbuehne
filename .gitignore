@@ -1,0 +1,22 @@
+# --- Abhängigkeiten & Build ---------------------------------------------------
+node_modules
+dist
+*.tsbuildinfo
+
+# --- Lokale Umgebung -----------------------------------------------------------
+*.local
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# --- Nur lokal zum Entwickeln (nicht veröffentlichen) -------------------------
+# Screenshots aus tools/shot.mjs
+.shots
+# Anleitungen für Claude Code
+CLAUDE.md
+.claude/
+# Werkzeuge: Insel-Generator, Vorschaubilder, Screenshots (npm run models / previews / shot)
+tools/
+# Blockbench-Quellen der Inseln + Pixeltextur (die fertigen Modelle liegen in public/models/)
+models/

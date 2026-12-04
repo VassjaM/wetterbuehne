@@ -1,0 +1,1649 @@
+/* ===========================================================================================================
+   Wetterbühne – Stile. Farben, Schriften und Größen kommen als Tokens aus tokens.css.
+   Mobil zuerst; Desktop-Anpassungen stehen gesammelt am Ende (Media-Query „≥ 900 px, Querformat").
+
+   Inhalt (Suchbegriff in Klammern):
+     Grundlagen ............................. html/body, Himmel als Hintergrund
+     3D-Bühne + Leistenfarben ............... (3D-Bühne) .stage, .tint-edge
+     Layout ................................. (Layout) .app-Raster, alte Desktop-Grundeinteilung
+     Buttons ................................ (Buttons) .round-button, .chip-button
+     Ort .................................... (Ort) .location
+     Untere Knopfreihe ...................... (Untere Knopfreihe) Standort-, Insel-Pille
+     Große Temperatur ....................... (Große Temperatur) .now
+     Karten, Stunden, 7 Tage ................ (Karten & Blöcke) .card, .hours, .days
+     Suche .................................. (Such-Morph) .search-*
+     Detailansicht, Wind, Regen ............. (Sheets & Dialoge) .sheet, .leaders
+     Einstellungen, Entwicklermodus, Toast .. (Einstellungen) .settings, .dev-*, .toast
+     Mobil-Startseite ....................... (Mobil-Startseite) kleinere Temperatur, Ort links
+     Inselauswahl ........................... (Inselauswahl) .island-picker
+     Desktop ................................ (DESKTOP) Layout, Kacheln, Detail-Seitenpanel
+   =========================================================================================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+}
+/* Rückfallfarbe für Safaris Leiste oben: die OBERE Himmelsfarbe (Hauptquelle sind die .tint-edge-Streifen). */
+html {
+  background-color: var(--sky-top);
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  font-family: var(--font-mono);
+  font-size: var(--fs-m);
+  line-height: 1.45;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  /* Neutraler Verlauf: sofort sichtbar, auch bevor 3D geladen ist. Weich überblendet via @property. */
+  background: linear-gradient(to bottom, var(--sky-top), var(--sky-bottom)) fixed;
+  background-color: var(--sky-top);
+  transition:
+    --sky-top var(--sky-duration) ease,
+    --sky-bottom var(--sky-duration) ease,
+    color 0.6s ease;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Pixel-Label: kleine Versalien mit Laufweite – das „Etikett" der App */
+.label {
+  margin: 0;
+  font-family: var(--font-pixel);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: var(--track);
+  color: var(--ink-soft);
+}
+
+/* ---------- 3D-Bühne ---------- */
+.stage {
+  /* absolute statt fixed: Safari soll die Bühne NICHT als Farbquelle für seine Leisten nehmen (das sind die
+     .tint-edge-Streifen). Optisch gleich, weil body nicht scrollt (overflow: hidden, height: 100%). */
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  opacity: 0;
+  transition: opacity 1.2s var(--ease-out);
+  pointer-events: none;
+  /* Größen-Containment: der Canvas darf das Seitenlayout nie aufweiten (sonst Rückkopplung mit R3F-Messung). */
+  overflow: hidden;
+  contain: strict;
+}
+.stage[data-ready='true'] {
+  opacity: 1;
+}
+/* Farbquellen für Safaris Leisten (iPhone ab iOS 26 ignoriert theme-color): fixierte Streifen am Rand, ≥ 80 % breit,
+   ≥ 3 px hoch, ≤ 4 px (oben) bzw. 3 px (unten) vom Rand – erprobtes Rezept: ragen 8 px hinaus, 4 px sichtbar.
+   Farbe = Himmel an dieser Kante, optisch unsichtbar. Werden nach Farbwechseln neu erzeugt (BarTint.tsx), weil
+   Safari reine Farbänderungen nicht nachliest. Echte Elemente nötig – Pseudo-Elemente liest Safari nicht. */
+.tint-edge {
+  position: fixed;
+  left: 0;
+  right: 0;
+  height: 12px;
+  z-index: 1;
+  pointer-events: none;
+}
+.tint-edge--top {
+  top: -8px;
+  background-color: var(--sky-top);
+}
+.tint-edge--bottom {
+  bottom: -8px;
+  background-color: var(--sky-bottom);
+}
+.stage canvas {
+  max-width: 100%;
+  max-height: 100%;
+  /* PS1-Look: grob gerenderte Szene scharfkantig hochskalieren */
+  image-rendering: pixelated;
+}
+
+/* ---------- Layout ---------- */
+/* Mobil: Startseite passt immer auf einen Bildschirm und scrollt nicht – die Insel nimmt den Restplatz,
+   alles Weitere steht in der Detailansicht. Desktop darf scrollen (siehe Media-Query unten). */
+.app {
+  position: relative;
+  z-index: 1;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(120px, 1fr) auto auto;
+  grid-template-areas:
+    'top'
+    'island'
+    'temp'
+    'weather';
+  padding: calc(var(--safe-top) + 14px) calc(var(--safe-right) + var(--gutter)) 0
+    calc(var(--safe-left) + var(--gutter));
+}
+.app::-webkit-scrollbar {
+  display: none;
+}
+
+.top {
+  grid-area: top;
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: start;
+  gap: 8px;
+}
+
+.island-zone {
+  grid-area: island;
+  position: relative;
+  min-height: 0;
+}
+
+/* Zieh-/Tippfläche über der 3D-Insel: drehen, kippen, Teile antippen */
+.island-hit {
+  position: absolute;
+  inset: 2% 6%;
+  background: transparent;
+  border: 0;
+  border-radius: 32px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.island-hit:active {
+  cursor: grabbing;
+}
+
+.temp-zone {
+  grid-area: temp;
+  display: flex;
+  justify-content: center;
+  margin-top: -18px;
+  pointer-events: none;
+}
+
+.weather {
+  grid-area: weather;
+  position: relative;
+  width: 100%;
+  max-width: 420px;
+  justify-self: center;
+  padding-bottom: calc(var(--safe-bottom) + 92px);
+}
+
+@media (min-width: 900px) and (min-aspect-ratio: 1/1) {
+  .app {
+    overflow-x: hidden;
+    overflow-y: auto;
+    grid-template-columns: minmax(0, 1.15fr) minmax(360px, 1fr);
+    /* Gleich große flexible Zeilen oben/unten → Temperatur + Wetter sitzen vertikal in der Fenstermitte.
+       Ort/Einstellungen liegen in der oberen Zeile, oben angeschlagen. */
+    grid-template-rows: 1fr auto auto 1fr;
+    grid-template-areas:
+      'island top'
+      'island temp'
+      'island weather'
+      'island .';
+    column-gap: clamp(24px, 4vw, 72px);
+    padding-right: calc(var(--safe-right) + clamp(24px, 5vw, 80px));
+    /* Desktop: alles eine Stufe größer */
+    --fs-temp: clamp(9rem, 26dvh, 18rem);
+    --fs-xl: clamp(1.75rem, 2.3vw, 2.5rem);
+  }
+  .top {
+    align-self: start;
+  }
+  /* Insel bleibt beim Scrollen stehen */
+  .island-zone {
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    margin-top: calc(-1 * (var(--safe-top) + 14px));
+  }
+  .temp-zone {
+    margin-top: 0;
+  }
+  .weather {
+    justify-self: center;
+    max-width: 560px;
+    /* Such-Button sitzt mittig unter beiden Spalten, nicht unter der Infospalte → kein Freiraum nötig */
+    padding-bottom: 0;
+  }
+  .now__sub {
+    margin-top: 10px;
+    font-size: 1rem;
+  }
+  .now__hint {
+    margin-top: 6px;
+    font-size: var(--fs-m);
+  }
+  .block--compact {
+    margin-top: 24px;
+    padding: 16px 12px 12px;
+    border-radius: 20px;
+  }
+  .block--compact > .label {
+    margin-bottom: 8px;
+  }
+  .hours--compact li {
+    gap: 6px;
+  }
+  .hours--compact .hours__time {
+    font-size: 0.75rem;
+  }
+  .hours--compact .hours__temp {
+    font-size: 1.625rem;
+  }
+  .hours--compact svg {
+    width: 36px;
+    height: 36px;
+  }
+  .weather .status-line {
+    margin-top: 16px;
+    font-size: 0.75rem;
+  }
+}
+
+/* ---------- Buttons ---------- */
+.round-button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1.5px solid color-mix(in srgb, var(--ink) 22%, transparent);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--surface-solid) 60%, transparent);
+  color: var(--ink);
+  backdrop-filter: blur(8px);
+  transition: transform 0.15s var(--ease-out);
+}
+.round-button:active {
+  transform: scale(0.92);
+}
+.round-button--small {
+  width: 36px;
+  height: 36px;
+}
+
+.chip-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--chip-ink);
+  font-family: var(--font-pixel);
+  font-size: var(--fs-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  transition: transform 0.15s var(--ease-out);
+}
+.chip-button:active {
+  transform: scale(0.96);
+}
+.chip-button[aria-busy='true'] {
+  opacity: 0.6;
+}
+
+/* ---------- Ort ---------- */
+.location {
+  min-width: 0;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  padding-top: 4px;
+}
+.location__name {
+  margin: 0;
+  font-family: var(--font-pixel);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.2;
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  overflow-wrap: anywhere;
+}
+.location__hint {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 3px;
+  font-size: var(--fs-xs);
+  color: var(--ink-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+/* ---------- Untere Knopfreihe: [Standort] [Suche] [Insel] ----------
+   Such-Button (60 px) sitzt mittig, die Pillen (44 px hoch, gleich breit) je 12 px daneben.
+   Ohne Standort-Pille: [Suche] [Insel auswählen] – die Reihe bleibt mittig, d. h. die Suche rückt um
+   --row-shift nach links (= (12 px + breite Pille) / 2) und die Insel-Pille wird breiter.
+   --row-shift muss zu ROW_SHIFT in SearchMorph.tsx passen. */
+:root {
+  --pill-w: 112px;
+  --pill-w-wide: 176px;
+  --row-shift: 94px;
+}
+.bottom-pill {
+  position: fixed;
+  z-index: 20;
+  bottom: calc(var(--safe-bottom) + 18px + 8px);
+  justify-content: center;
+  width: var(--pill-w);
+  min-height: 44px;
+  padding: 0 12px;
+  white-space: nowrap;
+  box-shadow: var(--shadow-soft);
+  /* translate (Position) und scale (Ausblenden) getrennt, damit sie sich nicht gegenseitig überschreiben */
+  transition:
+    opacity 0.2s var(--ease-out),
+    scale 0.2s var(--ease-out),
+    translate 0.45s var(--ease-out),
+    width 0.45s var(--ease-out);
+}
+.bottom-pill[data-hidden='true'] {
+  opacity: 0;
+  scale: 0.9;
+  pointer-events: none;
+}
+.locate-pill {
+  right: calc(50% + 30px + 12px);
+}
+.island-pill {
+  left: calc(50% + 30px + 12px);
+}
+.island-pill[data-wide='true'] {
+  width: var(--pill-w-wide);
+  translate: calc(-1 * var(--row-shift)) 0;
+}
+
+/* ---------- Große Temperatur ---------- */
+.now {
+  text-align: center;
+}
+/* Die Temperatur ist der Knopf zur Detailansicht */
+.now--button {
+  pointer-events: auto;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 24px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.2s var(--ease-out);
+}
+@media (hover: hover) {
+  .now--button:hover {
+    transform: translateY(-3px);
+  }
+}
+.now--button:active {
+  transform: scale(0.96);
+}
+.now__temp {
+  display: inline-flex;
+  align-items: flex-start;
+  font-family: var(--font-temp);
+  font-size: var(--fs-temp);
+  font-weight: var(--temp-weight);
+  font-variation-settings: 'wght' var(--temp-weight);
+  line-height: 0.8;
+  letter-spacing: -0.01em;
+  color: var(--temp-face);
+  /* Extrusion: gestapelte harte Schatten nach rechts unten – rollt mit jeder Ziffer mit (NumberFlow) */
+  text-shadow:
+    1px 1px 0 var(--temp-side),
+    2px 2px 0 var(--temp-side),
+    3px 3px 0 var(--temp-side),
+    4px 4px 0 var(--temp-side),
+    5px 5px 0 var(--temp-side),
+    6px 6px 0 var(--temp-side),
+    7px 7px 0 var(--temp-side);
+  /* Weicher Bodenschatten bewusst als Filter am Ganzen, NICHT als text-shadow: Beim Zahlenwechsel rollen die Ziffern
+     durch NumberFlows Ausblend-Maske – ein weicher text-shadow wurde dort abgeschnitten und blieb als grauer Fleck
+     der alten Ziffer stehen. drop-shadow entsteht aus dem tatsächlich Sichtbaren. (Blur 13px ≙ text-shadow 26px) */
+  filter: drop-shadow(14px 22px 13px rgba(0, 0, 0, 0.22));
+  transition: --temp-weight 2s ease;
+}
+.now__deg {
+  font-size: 0.4em;
+  line-height: 1;
+  /* auf Höhe der Ziffern-Oberkante (die Display-Schrift hat viel Luft über den Ziffern) */
+  margin-top: 0.7em;
+  margin-left: 0.05em;
+}
+
+.now__desc {
+  margin: 14px 0 0;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: 0.01em;
+}
+.now__sub {
+  margin: 6px 0 0;
+  text-align: center;
+  color: var(--ink-soft);
+  font-size: var(--fs-s);
+}
+
+/* ---------- Karten & Blöcke ---------- */
+.card {
+  margin-top: 22px;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--surface-ink);
+  backdrop-filter: blur(10px);
+}
+.card .label {
+  margin-bottom: 4px;
+}
+.card__text {
+  margin: 4px 0 0;
+  font-size: var(--fs-s);
+}
+
+.card__text--strong {
+  font-weight: 600;
+  font-size: var(--fs-m);
+}
+
+/* Kurze Regen-Vorschau unter der Beschreibung (Startseite) */
+.now__hint {
+  margin: 4px 0 0;
+  text-align: center;
+  font-size: var(--fs-xs);
+  color: var(--ink-soft);
+}
+.now__hint[data-rain='true'] {
+  color: var(--rain-ink);
+  font-weight: 600;
+}
+
+.block {
+  margin-top: 26px;
+}
+.block > .label {
+  margin-bottom: 10px;
+}
+/* Startseite: knappe Reihe ohne Scrollen, Details erst in der Detailansicht */
+.block--compact {
+  margin-top: 14px;
+  /* eigene helle Fläche: gleichmäßiger Kontrast unabhängig von Himmel und Regen/Schnee der 3D-Szene dahinter */
+  padding: 10px 6px 6px;
+  border-radius: var(--radius);
+  background: var(--strip);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+.block--compact > .label {
+  margin-bottom: 2px;
+  text-align: center;
+}
+
+/* Stunden */
+.hours {
+  display: flex;
+  gap: 2px;
+  margin: 0 calc(-1 * var(--gutter));
+  padding: 0 var(--gutter) 4px;
+  list-style: none;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  /* Einrasten am Innenabstand, nicht an der Kante – sonst klebt „Jetzt" am Rand */
+  scroll-padding-inline: var(--gutter);
+  scrollbar-width: none;
+  /* weich ausblenden statt hart abschneiden, wenn mehr Stunden folgen */
+  mask-image: linear-gradient(
+    90deg,
+    transparent 0,
+    #000 var(--gutter),
+    #000 calc(100% - var(--gutter)),
+    transparent 100%
+  );
+}
+/* Detailansicht: am Rand des Blatts bleibt immer Luft (Blatt hat eigenen Innenabstand + Safe-Area) */
+.sheet .hours {
+  margin-inline: calc(-1 * var(--gutter));
+  padding-inline: var(--gutter);
+}
+.sheet .hours::after {
+  /* Abstand hinter der letzten Stunde (Flex-Scroller ignoriert padding-right sonst teils) */
+  content: '';
+  flex: 0 0 1px;
+}
+.hours::-webkit-scrollbar {
+  display: none;
+}
+.hours li {
+  /* Bezugsrahmen für .sr-only – sonst ragen die versteckten Texte aus der Scrollliste und weiten die Seite */
+  position: relative;
+  flex: 0 0 auto;
+  min-width: 50px;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 8px 4px;
+  border-radius: 14px;
+  scroll-snap-align: start;
+}
+.hours li[data-now='true'] {
+  background: var(--surface);
+}
+.hours__time {
+  font-size: var(--fs-xs);
+  color: var(--ink-soft);
+  text-transform: uppercase;
+}
+.hours li[data-now='true'] .hours__time {
+  color: var(--ink);
+  font-weight: 700;
+}
+.hours__temp {
+  font-family: var(--font-temp);
+  font-size: 1.375rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.hours__rain {
+  min-height: 1.1em;
+  font-size: var(--fs-xs);
+  color: var(--rain-ink);
+  font-weight: 600;
+}
+.hours--compact {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  mask-image: none;
+}
+.hours--compact li {
+  min-width: 0;
+  gap: 3px;
+  padding: 6px 2px;
+  border-radius: 12px;
+}
+/* Startseite: alle Stunden gleich – keine „Jetzt"-Hervorhebung (die bleibt nur in der Detailansicht) */
+.hours--compact li[data-now='true'] {
+  background: none;
+}
+.hours--compact li[data-now='true'] .hours__time {
+  color: var(--ink-soft);
+  font-weight: inherit;
+}
+.hours--compact .hours__temp {
+  font-size: 1.125rem;
+}
+
+/* 7 Tage */
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.days li {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 10px 2px 12px;
+  border-radius: 14px;
+}
+.days li[data-today='true'] {
+  background: var(--surface);
+}
+.days__label {
+  font-size: var(--fs-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-soft);
+}
+.days li[data-today='true'] .days__label {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--chip-ink);
+  font-weight: 700;
+}
+.days__max,
+.days__min {
+  font-family: var(--font-temp);
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 0.9;
+}
+.days__min {
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.status-line {
+  margin: 14px 0 0;
+  text-align: center;
+  font-size: var(--fs-xs);
+  color: var(--ink-soft);
+}
+/* Kurze Handys: Hinweis weglassen, damit die Startseite ohne Scrollen passt */
+@media (max-height: 720px) and (max-width: 899px) {
+  .weather .status-line,
+  .block--compact > .label {
+    display: none;
+  }
+  .block--compact {
+    margin-top: 8px;
+    padding: 4px 4px 2px;
+  }
+  .hours--compact li {
+    padding: 4px 2px;
+  }
+  .now__desc {
+    margin-top: 8px;
+  }
+  .app {
+    grid-template-rows: auto minmax(100px, 1fr) auto auto;
+  }
+  .weather {
+    padding-bottom: calc(var(--safe-bottom) + 86px);
+  }
+}
+
+/* ---------- Such-Morph ---------- */
+.search-dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--safe-bottom) + 18px);
+  /* Randabstand der aufgeklappten Suche: wächst mit der Bildschirmbreite, plus Safe-Area (Notch quer) */
+  padding-inline: calc(var(--safe-left) + clamp(20px, 6vw, 32px))
+    calc(var(--safe-right) + clamp(20px, 6vw, 32px));
+  z-index: 20;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  pointer-events: none;
+  transition: transform 0.25s var(--ease-out);
+}
+/* Bildschirmtastatur offen (--kb aus useKeyboardInset): knapp über die Tastatur heben. Der Abstand zur
+   Home-Leiste (safe-bottom + 18px) entfällt dann – deshalb wird er hier wieder abgezogen. Nur transform (GPU). */
+.search-dock[data-kb] {
+  transform: translateY(calc(var(--safe-bottom) + 18px - 10px - var(--kb)));
+}
+.search-dock[data-kb] .search-panel {
+  /* Ganz in den sichtbaren Bereich über der Tastatur passen; die Ergebnisliste scrollt dann. */
+  max-height: min(70dvh, 560px, calc(var(--vv-h) - var(--safe-top) - 24px));
+}
+/* EIN Element: unten mittig verankert, wächst nach oben auf und schrumpft direkt zurück */
+.search-morph {
+  pointer-events: auto;
+  overflow: hidden;
+  /* Panel hat feste Endbreite; während des Aufziehens mittig zuschneiden */
+  display: flex;
+  justify-content: center;
+  background: var(--chip);
+  color: var(--chip-ink);
+  box-shadow: var(--shadow-soft);
+  /* Breite/Höhe werden animiert: Layout-Arbeit auf dieses Element begrenzen */
+  contain: layout;
+}
+.search-morph[data-open='true'] {
+  background: var(--sheet);
+  color: var(--ink);
+  touch-action: none;
+}
+.search-fab {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 19;
+  /* Bewusst OHNE backdrop-filter: Ein Vollbild-Weichzeichner, dessen Deckkraft animiert wird, muss jedes Frame neu
+     gerechnet werden – Suche und Detailansicht ruckelten dadurch sichtbar mehr als die Einstellungen.
+     Etwas kräftigere Tönung als Ausgleich. Nur opacity wird animiert (GPU). */
+  background: color-mix(in srgb, var(--anthrazit) 36%, transparent);
+  will-change: opacity;
+}
+/* In Sheet und Such-Panel liegt alles auf deckendem Grund – Weichzeichner dort sind unsichtbar, kosten aber
+   beim Hochfahren jedes Frame (der Hintergrund unter ihnen verschiebt sich ständig). */
+.sheet .card,
+.sheet .round-button,
+.search-morph .round-button {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.search-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  max-height: min(70dvh, 560px);
+}
+.search-panel__grip {
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  width: 36px;
+  height: 4px;
+  margin-left: -18px;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0.25;
+}
+.search-input-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 10px 10px 18px;
+  border-top: 1px solid var(--leader);
+}
+.search-input-row input {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+  border: 0;
+  background: transparent;
+  font-size: 1rem; /* ≥16px verhindert iOS-Zoom */
+  outline: none;
+}
+/* Browser-„×" zum Leeren im Stil der Low-Poly-Icons (abgeschrägte Balken, wie CloseIcon) */
+.search-input-row input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-left: 6px;
+  cursor: pointer;
+  background: var(--ink-soft);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 6.3 6.3 5 12 10.7 17.7 5 19 6.3 13.3 12 19 17.7 17.7 19 12 13.3 6.3 19 5 17.7 10.7 12z' stroke='%23000' stroke-width='1.6' stroke-linejoin='miter'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 6.3 6.3 5 12 10.7 17.7 5 19 6.3 13.3 12 19 17.7 17.7 19 12 13.3 6.3 19 5 17.7 10.7 12z' stroke='%23000' stroke-width='1.6' stroke-linejoin='miter'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+}
+.search-results {
+  margin: 0;
+  padding: 20px 8px 8px;
+  list-style: none;
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+.search-results__label {
+  padding: 4px 10px 6px;
+}
+.search-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.search-option[aria-selected='true'] {
+  background: var(--surface);
+}
+.search-option__name {
+  font-weight: 700;
+}
+.search-option__region {
+  display: block;
+  font-size: var(--fs-xs);
+  color: var(--ink-soft);
+}
+.search-empty {
+  padding: 12px;
+  font-size: var(--fs-s);
+  color: var(--ink-soft);
+}
+
+/* ---------- Sheets & Dialoge ---------- */
+.sheet {
+  position: fixed;
+  z-index: 30;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-height: 90dvh;
+  margin: 0 auto;
+  width: min(640px, 100vw);
+  padding: 18px calc(var(--gutter) + var(--safe-right)) calc(var(--safe-bottom) + 24px)
+    calc(var(--gutter) + var(--safe-left));
+  border-radius: 26px 26px 0 0;
+  background: var(--sheet);
+  color: var(--ink);
+  box-shadow: 0 -12px 40px -16px rgba(0, 0, 0, 0.35);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Eigene GPU-Ebene: das Hochfahren ruckelt sonst, weil der lange Inhalt jedes Frame neu gezeichnet wird */
+  will-change: transform;
+}
+.sheet__grip {
+  width: 40px;
+  height: 5px;
+  margin: -6px auto 14px;
+  border-radius: 3px;
+  background: currentColor;
+  opacity: 0.2;
+}
+/* Zieh-Zone zum Schließen (Griff + Kopf). touch-action nur hier aus, der Rest des Sheets scrollt normal. */
+.sheet__drag {
+  margin: -18px calc(-1 * var(--gutter)) 0;
+  padding: 18px var(--gutter) 6px;
+  touch-action: none;
+  cursor: grab;
+}
+.sheet__drag:active {
+  cursor: grabbing;
+}
+.sheet__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sheet__title {
+  margin: 4px 0 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-xl);
+  font-weight: 600;
+  line-height: 1.1;
+}
+.sheet__sub {
+  margin: 4px 0 0;
+  font-size: var(--fs-xs);
+  color: var(--ink-soft);
+}
+.sheet__section {
+  margin: 26px 0 8px;
+}
+
+.wind-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.wind-card__value {
+  margin: 0;
+  font-family: var(--font-temp);
+  font-size: 3rem;
+  font-weight: 800;
+  line-height: 0.9;
+}
+.wind-card__value small {
+  font-family: var(--font-mono);
+  font-size: var(--fs-s);
+  font-weight: 600;
+}
+.wind-card__note {
+  margin: 6px 0 0;
+  font-size: var(--fs-xs);
+  color: var(--ink-soft);
+}
+.compass {
+  position: relative;
+  width: 76px;
+  height: 76px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1.5px dashed var(--leader);
+}
+.compass__n {
+  position: absolute;
+  top: 3px;
+  font-family: var(--font-pixel);
+  font-size: 0.625rem;
+  color: var(--ink-soft);
+}
+.compass__arrow {
+  display: grid;
+  color: var(--accent);
+  transition: transform 0.8s var(--ease-out);
+}
+
+.rainbars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 32px;
+  margin-top: 12px;
+}
+.rainbars span {
+  flex: 1;
+  border-radius: 2px;
+  background: var(--rain);
+}
+.rainbars span[data-dry='true'] {
+  background: var(--ink-faint);
+}
+.rainbars-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  font-size: var(--fs-xs);
+  color: var(--ink-soft);
+}
+
+/* Gepunktete Leader-Zeilen: „Gefühlt ........ 4 °C" */
+.leaders {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: 28px;
+  margin: 0;
+}
+@media (min-width: 560px) {
+  .leaders {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.leader {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 7px 0;
+  font-size: var(--fs-s);
+}
+.leader dt {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.leader::after {
+  content: '';
+  order: 1;
+  flex: 1;
+  min-width: 12px;
+  border-bottom: 2px dotted var(--leader);
+  transform: translateY(-4px);
+}
+.leader dd {
+  order: 2;
+  margin: 0;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.attribution {
+  margin: 20px 0 0;
+  font-size: var(--fs-xs);
+  color: var(--ink-soft);
+}
+.attribution a {
+  color: inherit;
+}
+
+/* Einstellungen */
+.settings {
+  position: fixed;
+  z-index: 30;
+  top: calc(var(--safe-top) + 66px);
+  right: calc(var(--safe-right) + var(--gutter));
+  width: min(310px, calc(100vw - 2 * var(--gutter)));
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--sheet);
+  color: var(--ink);
+  box-shadow: var(--shadow-soft);
+  transform-origin: top right;
+  will-change: transform, opacity;
+  /* Mit Entwicklermodus wird der Inhalt lang – dann im Panel scrollen statt über den Rand hinaus. */
+  max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 66px - var(--gutter));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.settings h2 {
+  margin: 0 0 10px;
+  font-family: var(--font-pixel);
+  font-size: var(--fs-l);
+  font-weight: 600;
+}
+.setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--leader);
+  font-size: var(--fs-s);
+}
+.segmented {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--surface);
+}
+.segmented button {
+  min-width: 46px;
+  min-height: 30px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  font-weight: 700;
+}
+.segmented button[aria-pressed='true'] {
+  background: var(--chip);
+  color: var(--chip-ink);
+}
+.switch {
+  position: relative;
+  width: 48px;
+  height: 28px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ink-faint);
+  padding: 0;
+  transition: background 0.2s ease;
+}
+.switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.2s var(--ease-out);
+}
+.switch[aria-checked='true'] {
+  background: var(--chip);
+}
+.switch[aria-checked='true']::after {
+  transform: translateX(20px);
+  background: var(--chip-ink);
+}
+.switch {
+  flex: none;
+}
+
+/* Entwicklermodus (Einstellungen) */
+.dev {
+  padding-top: 12px;
+  border-top: 1px solid var(--leader);
+}
+.dev .label {
+  margin: 0 0 2px;
+}
+.dev .dev-sub {
+  margin: 14px 0 8px;
+}
+.dev-group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.dev-group:disabled {
+  opacity: 0.45;
+}
+.dev-select {
+  min-width: 0;
+  max-width: 62%;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-xs);
+}
+.dev-select option {
+  background: var(--sheet);
+  color: var(--ink);
+}
+.dev-slider {
+  padding: 10px 0;
+  border-top: 1px solid var(--leader);
+  font-size: var(--fs-s);
+}
+.dev-slider label {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+.dev-slider output {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+}
+.dev-slider input {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--chip);
+}
+.dev-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 10px;
+}
+.dev-chips button {
+  min-height: 30px;
+  padding: 4px 11px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-pixel);
+  font-size: var(--fs-xs);
+  letter-spacing: 0.04em;
+  transition: transform 0.15s var(--ease-out);
+}
+.dev-chips button:active {
+  transform: scale(0.96);
+}
+
+/* Toast */
+.toast {
+  position: fixed;
+  z-index: 40;
+  left: 50%;
+  bottom: calc(var(--safe-bottom) + 96px);
+  width: min(440px, calc(100vw - 2 * var(--gutter)));
+  translate: -50% 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--chip);
+  color: var(--chip-ink);
+  box-shadow: var(--shadow-soft);
+  font-size: var(--fs-s);
+  will-change: transform, opacity;
+}
+.toast p {
+  margin: 0;
+  flex: 1;
+}
+.toast button {
+  border: 0;
+  background: transparent;
+  padding: 2px 4px;
+  line-height: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---------- Mobil-Startseite „gestrafft": kleinere Temperatur, dichtere Infos → mehr Platz für die Insel ---------- */
+@media not all and (min-width: 900px) and (min-aspect-ratio: 1/1) {
+  .app {
+    --fs-temp: clamp(4.5rem, min(32vw, 14dvh), 12rem);
+  }
+  /* Ort oben links statt mittig – die Mitte bleibt frei für Insel und Wolken */
+  .top {
+    grid-template-columns: 1fr 44px;
+  }
+  .top__spacer {
+    display: none;
+  }
+  .location {
+    justify-items: start;
+    text-align: left;
+  }
+  .temp-zone {
+    margin-top: -4px;
+  }
+  .now__desc {
+    margin-top: 10px;
+    font-size: clamp(1.25rem, 5.4vw, 1.5rem);
+  }
+  .now__sub {
+    margin-top: 3px;
+    font-size: var(--fs-xs);
+  }
+  .block--compact {
+    margin-top: 10px;
+    padding: 4px 4px 2px;
+  }
+  /* Überschrift + Tipp-Hinweis entfallen: die Reihe erklärt sich selbst, die Temperatur bleibt der Detail-Knopf */
+  .block--compact > .label,
+  .weather .status-line {
+    display: none;
+  }
+  .weather {
+    padding-bottom: calc(var(--safe-bottom) + 90px);
+  }
+}
+
+/* ---------- Inselauswahl (Stil wie die Einstellungen, sitzt über der unteren Knopfreihe) ---------- */
+.island-picker {
+  position: fixed;
+  z-index: 30;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--safe-bottom) + 18px + 60px + 14px);
+  width: min(340px, calc(100vw - 2 * var(--gutter)));
+  margin-inline: auto;
+  padding: 16px 12px 12px;
+  border-radius: 20px;
+  background: var(--sheet);
+  color: var(--ink);
+  box-shadow: var(--shadow-soft);
+  transform-origin: bottom center;
+  will-change: transform, opacity;
+}
+.island-picker h2 {
+  margin: 0 4px 10px;
+  font-family: var(--font-pixel);
+  font-size: var(--fs-l);
+  font-weight: 600;
+}
+.island-options {
+  display: grid;
+  gap: 4px;
+}
+.island-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 0.2s var(--ease-out),
+    transform 0.15s var(--ease-out);
+}
+.island-option[aria-checked='true'] {
+  background: var(--surface);
+}
+.island-option:active {
+  transform: scale(0.98);
+}
+/* 2D-Vorschau: Standbild des echten Modells vor kleinem Himmel, Pixel bleiben hart (PS1) */
+.island-option__preview {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+  background: linear-gradient(to bottom, var(--sky-top), var(--sky-bottom));
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.island-option__text {
+  flex: 1;
+  min-width: 0;
+}
+.island-option__name {
+  display: block;
+  font-family: var(--font-display);
+  font-size: var(--fs-l);
+  font-weight: 600;
+  line-height: 1.2;
+}
+.island-option__note {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--fs-xs);
+  color: var(--ink-soft);
+}
+/* wie „Heute" in der Tagesliste: dunkle Pille */
+.island-option__badge {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--chip-ink);
+  font-family: var(--font-pixel);
+  font-size: var(--fs-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+/* Kompakte Kacheln (Wind, Luftfeuchte, UV, Sonne): gibt es nur auf dem Desktop – mobil ausgeblendet. */
+.quick-stats {
+  display: none;
+}
+
+/* ===========================================================================================================
+   DESKTOP (≥ 900 px, Querformat) – modernes Layout. NUR hier ändern; die mobile Ansicht bleibt unberührt.
+   Kopfzeile über die volle Breite (Ort oben links über der Insel), rechts eine Inhaltsspalte fester Breite,
+   linksbündig: große Temperatur → Beschreibung → Stundenreihe → Kacheln. Die untere Knopfreihe (Standort, Suche,
+   Insel) sitzt unter dieser Spalte statt mittig zwischen beiden Spalten.
+   =========================================================================================================== */
+@media (min-width: 900px) and (min-aspect-ratio: 1/1) {
+  :root {
+    /* Inhaltsspalte rechts + Abstand zum rechten Rand – auch von den fixierten Knöpfen genutzt */
+    --col-w: min(600px, 42vw);
+    --pad-r: calc(var(--safe-right) + clamp(32px, 5vw, 96px));
+    --col-center: calc(100% - var(--pad-r) - var(--col-w) / 2);
+    --col-gap: clamp(32px, 5vw, 96px);
+  }
+  .app {
+    grid-template-columns: minmax(0, 1fr) var(--col-w);
+    /* Kopf | Luft | Temperatur | Wetter | Luft → Inhalt sitzt senkrecht mittig */
+    grid-template-rows: auto 1fr auto auto 1fr;
+    grid-template-areas: none;
+    column-gap: var(--col-gap);
+    padding: calc(var(--safe-top) + 24px) var(--pad-r) calc(var(--safe-bottom) + 112px)
+      calc(var(--safe-left) + clamp(24px, 3vw, 48px));
+    --fs-temp: clamp(9rem, 24dvh, 18rem);
+    --fs-xl: clamp(2rem, 2.6vw, 2.75rem);
+  }
+
+  /* Kopf über die volle Breite: Ort oben links (größer), Einstellungen rechts */
+  .top {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    grid-template-columns: 1fr 44px;
+    position: relative;
+    z-index: 2;
+  }
+  .top__spacer {
+    display: none;
+  }
+  .location {
+    justify-items: start;
+    text-align: left;
+    padding-top: 2px;
+  }
+  .location__name {
+    font-size: 1.375rem;
+    letter-spacing: 0.18em;
+  }
+  .location__hint {
+    margin-top: 6px;
+    font-size: var(--fs-s);
+  }
+
+  /* Insel: ganze linke Bildschirmhälfte, volle Höhe (auch hinter dem Kopf). Fest angeheftet statt im Raster –
+     als Rasterelement über alle Zeilen hätte sie das Raster auf volle Höhe gezwungen und die Inhaltsspalte unter
+     die Knopfreihe geschoben. CameraRig misst das Rechteck wie gewohnt. */
+  .island-zone {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: calc(100% - var(--pad-r) - var(--col-w) - var(--col-gap));
+    height: auto;
+    margin: 0;
+  }
+
+  /* Inhaltsspalte, linksbündig */
+  .temp-zone {
+    grid-column: 2;
+    grid-row: 3;
+    justify-content: flex-start;
+    margin: 0 0 0 -10px; /* Innenabstand des Temperatur-Knopfs ausgleichen → bündig mit dem Text */
+  }
+  .now {
+    text-align: left;
+  }
+  .weather {
+    grid-column: 2;
+    grid-row: 4;
+    justify-self: stretch;
+    max-width: none;
+    padding-bottom: 0;
+  }
+  .weather .now__desc,
+  .weather .now__sub,
+  .weather .now__hint,
+  .weather .status-line,
+  .block--compact > .label {
+    text-align: left;
+  }
+  .now__desc {
+    margin-top: 18px;
+  }
+  .block--compact {
+    margin-top: 28px;
+    padding: 16px 14px 12px;
+    border-radius: 22px;
+  }
+  .block--compact > .label {
+    padding-left: 4px;
+  }
+
+  /* Kacheln: vier gleich breite Flächen im Stil der Stundenreihe */
+  .quick-stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin: 12px 0 0;
+  }
+  .quick-stat {
+    padding: 14px 16px;
+    border-radius: 20px;
+    background: var(--strip);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+  }
+  .quick-stat dd {
+    margin: 6px 0 0;
+  }
+  .quick-stat__value {
+    display: block;
+    font-family: var(--font-temp);
+    font-size: 1.875rem;
+    font-weight: 700;
+    line-height: 1;
+  }
+  .quick-stat__value small {
+    font-family: var(--font-mono);
+    font-size: var(--fs-s);
+    font-weight: 400;
+    color: var(--ink-soft);
+  }
+  .quick-stat__note {
+    display: block;
+    margin-top: 4px;
+    font-size: var(--fs-xs);
+    color: var(--ink-soft);
+  }
+  /* Hinweis „Tippe auf die Temperatur" entfällt: die Temperatur hebt sich beim Überfahren an (Hover) und der Platz
+     über der Knopfreihe wird gebraucht */
+  .weather .status-line {
+    display: none;
+  }
+
+  /* Untere Knopfreihe unter der Inhaltsspalte (statt mittig über beiden Spalten) */
+  .search-dock {
+    left: calc(100% - var(--pad-r) - var(--col-w));
+    right: var(--pad-r);
+    padding-inline: 0;
+  }
+  .locate-pill {
+    right: calc(var(--pad-r) + var(--col-w) / 2 + 30px + 12px);
+  }
+  .island-pill {
+    left: calc(var(--col-center) + 30px + 12px);
+  }
+  .island-picker {
+    left: calc(100% - var(--pad-r) - var(--col-w));
+    right: var(--pad-r);
+  }
+
+  /* Einstellungen unter dem (tiefer sitzenden) Zahnrad */
+  .settings {
+    top: calc(var(--safe-top) + 80px);
+    right: var(--pad-r);
+  }
+}
+
+/* Desktop mit wenig Höhe (z. B. 1280 × 800): alles etwas kompakter, damit die Inhaltsspalte über der Knopfreihe bleibt */
+@media (min-width: 900px) and (min-aspect-ratio: 1/1) and (max-height: 860px) {
+  .app {
+    --fs-temp: clamp(8rem, 21dvh, 14rem);
+    padding-bottom: calc(var(--safe-bottom) + 104px);
+  }
+  .now__desc {
+    margin-top: 12px;
+  }
+  .block--compact {
+    margin-top: 20px;
+    padding: 12px 12px 8px;
+  }
+  .quick-stat {
+    padding: 12px 14px;
+  }
+  .quick-stat__value {
+    font-size: 1.625rem;
+  }
+}
+
+/* ---------- DESKTOP: Detailansicht als schwebendes Seitenpanel rechts (mobil bleibt das Blatt von unten) ----------
+   Fährt von rechts herein (DetailSheet.tsx), volle Höhe mit Abstand zum Rand, breiter. Inhalt zweispaltig, wo es
+   passt: Stunden und 7 Tage über die volle Breite, Wind- und Regenkarte nebeneinander, Detailwerte in zwei Spalten. */
+@media (min-width: 900px) and (min-aspect-ratio: 1/1) {
+  .sheet {
+    --sheet-pad: 32px;
+    top: calc(var(--safe-top) + 16px);
+    right: calc(var(--safe-right) + 16px);
+    bottom: calc(var(--safe-bottom) + 16px);
+    left: auto;
+    width: min(780px, 56vw);
+    max-height: none;
+    margin: 0;
+    padding: 28px var(--sheet-pad) 32px;
+    border-radius: 28px;
+    box-shadow: -24px 0 64px -24px rgba(0, 0, 0, 0.4);
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 16px;
+    align-content: start;
+  }
+  /* Alles über die volle Breite – außer Wind- und Regenkarte, die stehen nebeneinander */
+  .sheet > * {
+    grid-column: 1 / -1;
+  }
+  .sheet > .card {
+    grid-column: auto;
+    margin-top: 28px;
+  }
+  /* nur eine Karte (kein Regen-Nowcast): volle Breite */
+  .sheet:not(:has(> .card + .card)) > .card {
+    grid-column: 1 / -1;
+  }
+  .sheet__grip {
+    display: none;
+  }
+  .sheet__drag {
+    margin: -28px calc(-1 * var(--sheet-pad)) 0;
+    padding: 28px var(--sheet-pad) 8px;
+    touch-action: auto;
+    cursor: auto;
+  }
+  .sheet__drag:active {
+    cursor: auto;
+  }
+  .sheet__title {
+    margin-top: 6px;
+    font-size: clamp(2rem, 2.6vw, 2.75rem);
+  }
+  .sheet__sub {
+    margin-top: 6px;
+    font-size: var(--fs-s);
+  }
+  .sheet .block {
+    margin-top: 32px;
+  }
+  /* Stunden: 12 Stunden passen ohne Scrollen nebeneinander */
+  .sheet .hours {
+    margin-inline: 0;
+    padding-inline: 0;
+    mask-image: none;
+    justify-content: space-between;
+  }
+  .sheet .hours::after {
+    display: none;
+  }
+  .sheet .hours li {
+    min-width: 0;
+    flex: 1 1 0;
+    padding: 10px 2px;
+  }
+  .sheet .hours__temp {
+    font-size: 1.5rem;
+  }
+  .sheet .days li {
+    padding: 12px 2px 14px;
+  }
+  .sheet .days__max,
+  .sheet .days__min {
+    font-size: 1.75rem;
+  }
+  .sheet .wind-card__value {
+    font-size: 3.25rem;
+  }
+  .sheet__section {
+    margin-top: 32px;
+  }
+  .sheet .leaders {
+    column-gap: 32px;
+  }
+  .sheet .attribution {
+    margin-top: 28px;
+  }
+}
