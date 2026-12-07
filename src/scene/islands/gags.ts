@@ -103,22 +103,25 @@ export const felsbrocken = gag((ctx) => {
   burst(ctx, ['fels', 'moos'], 6, { speed: 0.6, up: 0.4, gravity: -4 })
 })
 
-/** Wiese: die ganze Insel federt. Geheimnis: fünfmal schnell tippen → Salto. */
+const FLIP_S = 1.3 // so lange dauert die Drehung der ganzen Insel
+
+/** Wiese: die ganze Insel federt. Geheimnis: fünfmal schnell tippen → die ganze Insel dreht sich einmal um. */
 export const inselBasis = (colors: string[] = ['moos', 'laub_hell']) =>
   gag((ctx) => {
     squash(ctx, ctx.bounce, 0.18)
     burst(ctx, colors, 5, { speed: 0.6, up: 1.4, gravity: -5, size: 0.05 })
     if (tapSeries('base', 5, 2500) && !ctx.reduced)
-      once('flip', 1600, () =>
+      once('flip', 1600, () => {
+        ctx.behaviour?.onIslandFlip?.(ctx, FLIP_S)
         gsap.fromTo(
           ctx.bounce.rotation,
           { x: 0 },
           {
             x: Math.PI * 2,
-            duration: 1.3,
+            duration: FLIP_S,
             ease: 'power2.inOut',
             onComplete: () => void (ctx.bounce.rotation.x = 0),
           },
-        ),
-      )
+        )
+      })
   })

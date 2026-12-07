@@ -174,6 +174,15 @@ export function Island({ model: modelId }: { model: IslandId }) {
       }
       return ctx
     }
+    /** Gag ohne Tap starten (Überraschung, Entwicklermenü oder von selbst): am Hauptteil des Gags. */
+    const runNamed = (gag: GagId, forced: boolean) => {
+      if (!sp || !bn || !hasGag(modelId, gag)) return
+      const part = GAGS[gag].parts.find((p) => parts.get(p)) ?? null
+      const o = part ? parts.get(part) : null
+      const at = o ? sp.worldToLocal(o.getWorldPosition(new Vector3())).add(new Vector3(0, 0.3, 0)) : new Vector3()
+      GAG_IMPL[gag].run(makeCtx(at, part, forced))
+      live.lastGag = gag
+    }
     if (sp && bn && inp.tap.n !== seen.current.tap) {
       seen.current.tap = inp.tap.n
       ndc.set((inp.tap.x / state.size.width) * 2 - 1, -(inp.tap.y / state.size.height) * 2 + 1)
@@ -196,13 +205,7 @@ export function Island({ model: modelId }: { model: IslandId }) {
       const pool = surprisesOf(modelId, s.daylight < 0.3)
       const gag: GagId | undefined =
         named && hasGag(modelId, named) ? named : named ? undefined : pool[Math.floor(Math.random() * pool.length)]
-      if (gag) {
-        const part = GAGS[gag].parts.find((p) => parts.get(p)) ?? null
-        const o = part ? parts.get(part) : null
-        const at = o ? sp.worldToLocal(o.getWorldPosition(new Vector3())).add(new Vector3(0, 0.3, 0)) : new Vector3()
-        GAG_IMPL[gag].run(makeCtx(at, part, !!named))
-        live.lastGag = gag
-      }
+      if (gag) runNamed(gag, !!named)
     }
 
     // --- Drehen durch den Nutzer: erst Schwung, dann sanft (kritisch gedämpft) zurück auf 0
@@ -236,7 +239,16 @@ export function Island({ model: modelId }: { model: IslandId }) {
     const gust = 0.6 + 0.4 * Math.sin(t * 1.7) * Math.sin(t * 0.63)
 
     // Dauer-Verhalten der Insel (Kuh grast, läuft, schläft …)
-    behaviour?.tick({ s, t, dt, reduced, localWind, camera: state.camera, forceState: inp.forceState })
+    behaviour?.tick({
+      s,
+      t,
+      dt,
+      reduced,
+      localWind,
+      camera: state.camera,
+      forceState: inp.forceState,
+      run: (g) => runNamed(g, false),
+    })
 
     // Bäume: Neigung in Windrichtung + Wackeln (der große Baum ist schwer und neigt sich weniger)
     parts.trees.forEach((tree, i) => {

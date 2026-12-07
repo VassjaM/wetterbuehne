@@ -42,6 +42,8 @@ export interface BehaviourFrame {
   camera: Camera
   /** Vom Entwicklermenü festgesetzter Zustand (`undefined`/`'auto'` = automatisch). */
   forceState: string | undefined
+  /** Gag dieser Insel von selbst starten (ohne Nutzereingabe), z. B. das nächtliche UFO. */
+  run: (gag: GagId) => void
 }
 
 /**
@@ -52,6 +54,8 @@ export interface IslandBehaviour {
   tick: (f: BehaviourFrame) => void
   /** Jeder Tap auf die Insel (nach dem Gag) – z. B. für seltene Zufallsereignisse. */
   onTap?: (gag: GagId | null, ctx: GagContext) => void
+  /** Die ganze Insel dreht sich gerade einmal ganz um (`durationS` lang) – z. B. damit die Kuh herunterfällt. */
+  onIslandFlip?: (ctx: GagContext, durationS: number) => void
   dispose?: () => void
 }
 

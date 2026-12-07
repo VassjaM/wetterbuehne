@@ -49,3 +49,8 @@ export function tapSeries(key: string, n: number, withinMs: number): boolean {
   series.set(key, list)
   return false
 }
+
+/** Tap-Serie abbrechen (z. B. weil zwischendurch etwas anderes angetippt wurde). */
+export function resetSeries(key: string) {
+  series.delete(key)
+}

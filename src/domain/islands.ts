@@ -68,7 +68,8 @@ export const GAGS = {
   },
   Schirm: { label: 'Schirm', parts: ['Schirm', 'Schirm_Stock', 'Schirm_Dach'], surprise: true, small: true },
   Busch: { label: 'Busch', parts: ['Busch_1', 'Busch_2', 'Busch_3', 'Busch_4'], small: true },
-  UFO: { label: 'UFO', parts: ['UFO', 'UFO_Strahl'], surprise: 'nachts' },
+  // Kein Überraschungs-Gag: kommt nur nachts – 3× auf den Felsbrocken oder ab und zu von selbst (scene/islands/cow.ts)
+  UFO: { label: 'UFO (nachts 3× Felsbrocken)', parts: ['UFO', 'UFO_Strahl'] },
 } as const satisfies Record<string, GagSpec>
 
 export type GagId = keyof typeof GAGS

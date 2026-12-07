@@ -6,7 +6,7 @@
  * Automat und gsap nicht in die Quere.
  */
 import gsap from 'gsap'
-import { DoubleSide, MeshStandardMaterial, Vector3, type Mesh, type Object3D } from 'three'
+import { DoubleSide, MeshStandardMaterial, Quaternion, Vector3, type Mesh, type Object3D } from 'three'
 import {
   COW_START,
   grazePose,
@@ -18,7 +18,7 @@ import {
 } from '../../domain/cowWalk'
 import type { GagId } from '../../domain/islands'
 import { ps1 } from '../ps1'
-import { burst, once, squash, tapSeries } from './common'
+import { burst, isBusy, once, resetSeries, squash, tapSeries } from './common'
 import { smallTree } from './gags'
 import { createSleepZ } from './sleepZ'
 import type { BehaviourFactory, BehaviourFrame, GagContext, GagImpl, IslandBehaviour } from './types'
@@ -32,6 +32,11 @@ const LIE_DROP = 4.6 * COW_K * PX // so weit sinkt die Kuh beim Hinlegen
 const CENTER_H = 7 * COW_K * PX // Höhe der Körpermitte (Drehpunkt für den Salto)
 const WALK_SPEED = 0.32 // Welteinheiten/s
 const TURN_SPEED = 1.8 // rad/s
+const Z_AXIS = new Vector3(0, 0, 1)
+const FLIP_FALL = 'cow-flipfall' // once-Schlüssel: Kuh fällt bei der Inseldrehung herunter
+const NIGHT = 0.3 // daylight darunter = Nacht (UFO möglich)
+const UFO_EVERY_S: readonly [number, number] = [120, 300] // nachts kommt das UFO von selbst alle 2–5 min
+const ufoDelay = () => UFO_EVERY_S[0] + Math.random() * (UFO_EVERY_S[1] - UFO_EVERY_S[0])
 
 /** Zusatzwerte der Gags (per gsap getweent, in tick angewendet). */
 export interface CowGagValues {
@@ -48,6 +53,8 @@ export interface CowGagValues {
   umbrella: number // Schirm: −1 zu … 0 Wetter … +1 auf
   umbrellaSpin: number
   tremble: number // 0–1: Zittern (Schreck)
+  fall: number // Inseldrehung: so weit ist die losgelöste Kuh in Weltrichtung nach unten gefallen
+  tumble: number // Inseldrehung: Überschlag der losgelösten Kuh (rad)
 }
 
 export interface CowRig extends IslandBehaviour {
@@ -120,6 +127,8 @@ export const cowBehaviour: BehaviourFactory = ({ get, particles }) => {
     umbrella: 0,
     umbrellaSpin: 0,
     tremble: 0,
+    fall: 0,
+    tumble: 0,
   }
 
   // --- Zustand
@@ -143,9 +152,14 @@ export const cowBehaviour: BehaviourFactory = ({ get, particles }) => {
   let nextBlink = 2
   let nextPuff = 0
   let earTwitch = 0
+  let nextUfo = 0 // Uhrzeit (s) des nächsten UFO-Besuchs von selbst; 0 = nicht geplant (Tag)
   const eaten = TUFTS.map(() => 0)
 
   const tmp = new Vector3()
+  // Inseldrehung: Welt-Pose der Kuh im Moment, in dem sie sich von der Insel löst (null = sitzt auf der Insel)
+  let detached: { pos: Vector3; quat: Quaternion } | null = null
+  const wq = new Quaternion()
+  const tq = new Quaternion()
   const zzz = kuh?.parent ? createSleepZ(kuh.parent) : null
   const headAt = () => {
     if (!kopf || !kuh?.parent) return new Vector3()
@@ -192,6 +206,18 @@ export const cowBehaviour: BehaviourFactory = ({ get, particles }) => {
       reducedNow = reduced
       const locked = now < lockedUntil
       const want = desiredMode(f)
+
+      // --- Nachts schaut ab und zu von selbst ein UFO vorbei (tagsüber nie)
+      if (s.daylight < NIGHT && !reduced) {
+        if (!nextUfo) nextUfo = t + ufoDelay()
+        else if (t > nextUfo) {
+          if (locked || isBusy(FLIP_FALL)) nextUfo = t + 5 // Kuh beschäftigt → gleich noch mal versuchen
+          else {
+            f.run('UFO')
+            nextUfo = t + ufoDelay()
+          }
+        }
+      } else nextUfo = 0
 
       // --- Zustand wählen (nicht während eines Gags)
       if (!locked) {
@@ -284,6 +310,14 @@ export const cowBehaviour: BehaviourFactory = ({ get, particles }) => {
         kuh.rotation.set(0, h, g.flip)
         const sq = g.squash
         kuh.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5)
+
+        // Losgelöst (Inseldrehung): senkrecht in Weltrichtung fallen, egal wie die Insel gerade steht
+        if (detached && kuh.parent) {
+          kuh.parent.updateWorldMatrix(true, false)
+          kuh.position.copy(kuh.parent.worldToLocal(tmp.copy(detached.pos).setY(detached.pos.y - g.fall)))
+          kuh.parent.getWorldQuaternion(wq).invert()
+          kuh.quaternion.copy(wq.multiply(detached.quat).multiply(tq.setFromAxisAngle(Z_AXIS, g.tumble)))
+        }
       }
 
       // Rumpf: atmen, zittern, beim Grasen leicht nach vorn
@@ -398,13 +432,75 @@ export const cowBehaviour: BehaviourFactory = ({ get, particles }) => {
         // Die Kuh hüpft mit, wenn die Insel federt
         gsap.timeline().to(g, { y: 0.12, duration: 0.12, ease: 'power2.out' }).to(g, { y: 0, duration: 0.4, ease: 'bounce.out' })
       }
-      // Ganz selten (nachts öfter) schaut ein UFO vorbei
-      if (gag && gag !== 'UFO' && !rig.locked() && Math.random() < (ctx.state.daylight < 0.3 ? 1 / 10 : 1 / 25))
+      // Nachts: 3× hintereinander auf die kleine schwebende Insel (Felsbrocken) → UFO
+      if (gag !== 'Felsbrocken') resetSeries('ufo')
+      else if (ctx.state.daylight < NIGHT && tapSeries('ufo', 3, 2000) && !rig.locked())
         setTimeout(() => ctx.run('UFO'), 900)
+    },
+
+    onIslandFlip(ctx, d) {
+      if (ctx.reduced || !kuh) return
+      once(FLIP_FALL, (d + 2) * 1000, () => {
+        // Die Inseldrehung hat Vorrang: laufende Kuh-Gags abbrechen
+        gsap.killTweensOf(g)
+        ufoTimeline?.kill()
+        if (ufoNode) ufoNode.visible = false
+        Object.assign(g, {
+          y: 0,
+          flip: 0,
+          headUp: 0,
+          mouth: 0,
+          bell: 0,
+          prop: 0,
+          paddle: 0,
+          squash: 0,
+          tremble: 0,
+          fall: 0,
+          tumble: 0,
+        })
+        rig.lock((d + 1.9) * 1000)
+        wakeUp(rig, d + 1.9)
+
+        const letGo = d * 0.3 // Insel steht schon deutlich schräg
+        const back = d + 0.3 // Insel steht wieder richtig (plus kurze Pause)
+        const tl = gsap
+          .timeline()
+          .call(
+            () => {
+              kuh.updateWorldMatrix(true, false)
+              detached = {
+                pos: kuh.getWorldPosition(new Vector3()),
+                quat: kuh.getWorldQuaternion(new Quaternion()),
+              }
+            },
+            undefined,
+            letGo,
+          )
+          .to(g, { paddle: 1, duration: 0.2 }, letGo)
+          .set(g, { bell: 1 }, letGo)
+          .to(g, { bell: 0, duration: 0.8 }, letGo + 0.01)
+          // erst ein wenig weggeschleudert, dann hinunter
+          .to(g, { fall: -0.25, duration: 0.2, ease: 'power2.out' }, letGo)
+          .to(g, { fall: 8, duration: 0.8, ease: 'power2.in' }, '>')
+          .to(g, { tumble: Math.PI * 1.5, duration: 1, ease: 'none' }, letGo)
+          .call(() => {
+            kuh.visible = false
+            detached = null
+            Object.assign(g, { fall: 0, tumble: 0 })
+          })
+          // … und von oben zurück auf ihren Platz
+          .set(g, { y: 5, paddle: 1 }, back)
+          .call(() => void (kuh.visible = true), undefined, back)
+          .to(g, { y: 0, duration: 0.6, ease: 'power2.in' }, back)
+          .set(g, { paddle: 0 })
+        land(tl, rig, ctx, { settle: 0.7, bell: 1.2 })
+      })
     },
 
     dispose() {
       gsap.killTweensOf(g)
+      detached = null
+      if (kuh) kuh.visible = true
     },
   }
   return rig
@@ -413,7 +509,34 @@ export const cowBehaviour: BehaviourFactory = ({ get, particles }) => {
 // ---------------------------------------------------------------------------
 // Gags
 // ---------------------------------------------------------------------------
-const rigOf = (ctx: GagContext) => ctx.behaviour as CowRig | null
+/** Während die Kuh bei der Inseldrehung herunterfällt, spielen ihre anderen Gags nicht mit. */
+const rigOf = (ctx: GagContext) => (isBusy(FLIP_FALL) ? null : (ctx.behaviour as CowRig | null))
+
+/** Läuft gerade ein UFO-Besuch? (Die Inseldrehung bricht ihn ab.) */
+let ufoTimeline: gsap.core.Timeline | null = null
+
+interface LandOpts {
+  squash?: number
+  settle?: number // Dauer des elastischen Ausfederns (s)
+  colors?: string[]
+  speed?: number
+  up?: number
+  bell?: number // 0 = keine Glocke, sonst Ausklingdauer (s)
+}
+
+/** Aufprall der Kuh: stauchen, Erde spritzt, elastisch ausfedern (optional mit Glocke). */
+function land(tl: gsap.core.Timeline, rig: CowRig, ctx: GagContext, o: LandOpts = {}) {
+  const { squash = 0.3, settle = 0.6, colors = ['erde', 'moos'], speed = 1, up = 0.7, bell = 0 } = o
+  const g = rig.g
+  tl.to(g, { squash, duration: 0.07 })
+    .call(() => {
+      const at = rig.headAt().setY(0.05)
+      ctx.particles.spawn(at, colors, 10, { speed, up, gravity: -4, life: 0.7, size: 0.06 })
+    })
+    .to(g, { squash: 0, duration: settle, ease: 'elastic.out(1.1, 0.35)' })
+  if (bell) tl.to(g, { bell: 1, duration: 0.01 }, '<').to(g, { bell: 0, duration: bell })
+  return tl
+}
 
 /** Kuh liegt? Dann erst aufspringen. Gibt die Verzögerung (s) zurück. */
 function wakeUp(rig: CowRig, holdS: number): number {
@@ -467,7 +590,7 @@ const propeller: GagImpl = {
       const g = rig.g
       rig.lock(4200)
       const d = wakeUp(rig, 3.6)
-      gsap
+      const tl = gsap
         .timeline({ delay: d })
         .to(g, { prop: 1, duration: 0.9, ease: 'power2.in' })
         .to(g, { y: 0.7, paddle: 1, duration: 0.9, ease: 'power2.out' })
@@ -476,12 +599,7 @@ const propeller: GagImpl = {
         // Motor aus …
         .to(g, { prop: 0, duration: 0.25 })
         .to(g, { y: 0, paddle: 0, duration: 0.35, ease: 'power2.in' }, '<0.15')
-        .to(g, { squash: 0.25, duration: 0.07 })
-        .call(() => {
-          const at = rig.headAt().setY(0.05)
-          ctx.particles.spawn(at, ['erde', 'moos', 'laub_hell'], 10, { speed: 1, up: 0.8, gravity: -4, life: 0.7, size: 0.06 })
-        })
-        .to(g, { squash: 0, duration: 0.6, ease: 'elastic.out(1.1, 0.35)' })
+      land(tl, rig, ctx, { squash: 0.25, colors: ['erde', 'moos', 'laub_hell'], up: 0.8 })
     })
   },
 }
@@ -495,7 +613,7 @@ const mondsprung: GagImpl = {
       const high = ctx.state.daylight < 0.3 ? 2.4 : 1.5 // nachts „über den Mond"
       rig.lock(2600)
       const d = wakeUp(rig, 2.2)
-      gsap
+      const tl = gsap
         .timeline({ delay: d })
         .to(g, { squash: 0.3, duration: 0.15, ease: 'power2.out' })
         .to(g, { squash: 0, duration: 0.1 })
@@ -504,14 +622,7 @@ const mondsprung: GagImpl = {
         .to(g, { flip: Math.PI * 2, duration: 1.2, ease: 'power1.inOut' }, '<')
         .to(g, { y: 0, duration: 0.55, ease: 'power2.in' }, '>-0.55')
         .set(g, { flip: 0, paddle: 0 })
-        .to(g, { squash: 0.3, duration: 0.07 })
-        .call(() => {
-          const at = rig.headAt().setY(0.05)
-          ctx.particles.spawn(at, ['erde', 'moos'], 10, { speed: 1.1, up: 0.7, gravity: -4, life: 0.7, size: 0.06 })
-        })
-        .to(g, { squash: 0, duration: 0.7, ease: 'elastic.out(1.1, 0.35)' })
-        .to(g, { bell: 1, duration: 0.01 }, '<')
-        .to(g, { bell: 0, duration: 1.2 })
+      land(tl, rig, ctx, { speed: 1.1, settle: 0.7, bell: 1.2 })
     })
   },
 }
@@ -570,7 +681,7 @@ const ufoGag: GagImpl = {
         }
         if (beamMat) beamMat.opacity = ufo.beam * 0.45
       }
-      gsap
+      const tl = gsap
         .timeline({ delay: d, onUpdate: apply, onComplete: () => void (node.visible = false) })
         .to(ufo, { y: hover, duration: 1.4, ease: 'power2.out' })
         .to(ufo, { beam: 1, duration: 0.4 })
@@ -583,16 +694,10 @@ const ufoGag: GagImpl = {
         // … und lässt sie fallen
         .to(ufo, { beam: 0, duration: 0.15 })
         .to(g, { y: 0, paddle: 0, duration: 0.45, ease: 'power2.in' }, '<')
-        .to(g, { squash: 0.3, duration: 0.07 })
-        .call(() => {
-          const at = rig.headAt().setY(0.05)
-          ctx.particles.spawn(at, ['erde', 'moos'], 10, { speed: 1, up: 0.7, gravity: -4, life: 0.7, size: 0.06 })
-        })
-        .to(g, { squash: 0, duration: 0.6, ease: 'elastic.out(1.1, 0.35)' })
-        .to(g, { bell: 1, duration: 0.01 }, '<')
-        .to(g, { bell: 0, duration: 1 })
+      land(tl, rig, ctx, { bell: 1 })
         // UFO wackelt davon
         .to(ufo, { x: '+=4', y: baseY + 3, wobble: 0.4, duration: 1.4, ease: 'power2.in' }, '<-0.4')
+      ufoTimeline = tl
     })
   },
 }

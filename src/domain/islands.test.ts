@@ -69,7 +69,7 @@ describe('Insel-Register (Gags)', () => {
       expect(surprisesOf(i.id).length).toBeGreaterThan(0)
     }
     expect(surprisesOf('kuh')).not.toContain('UFO')
-    expect(surprisesOf('kuh', true)).toContain('UFO')
+    expect(surprisesOf('kuh', true)).not.toContain('UFO') // UFO kommt nie durch eine Überraschung
     expect(surprisesOf('palme')).not.toContain('Kristall')
   })
 
