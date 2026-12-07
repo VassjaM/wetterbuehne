@@ -3,9 +3,20 @@ import { useGLTF } from '@react-three/drei'
 import gsap from 'gsap'
 import { useEffect, useMemo, useRef } from 'react'
 import { Box3, BoxGeometry, Group, Mesh, MeshStandardMaterial, Vector2, Vector3, type Object3D } from 'three'
-import { ISLANDS, type IslandId } from '../domain/islands'
+import {
+  GAGS,
+  gagForPart,
+  hasGag,
+  ISLANDS,
+  smallGagsOf,
+  surprisesOf,
+  type GagId,
+  type IslandId,
+} from '../domain/islands'
 import paletteJson from '../domain/palette.json'
-import { createFx, gagFor, Particles, runGag, SURPRISES, type GagName, type GagParts } from './islandFx'
+import { gust as gustAt, storm as stormOf } from '../domain/wind'
+import { createFx, Particles } from './islandFx'
+import { BEHAVIOUR, GAG_IMPL, type GagContext } from './islands'
 import { live, PREVIEW, SHOT } from './live'
 import { ps1 } from './ps1'
 
@@ -13,6 +24,23 @@ const modelUrl = (id: IslandId) => `${import.meta.env.BASE_URL}models/${id}.glb`
 const TILT_AXIS = new Vector3(1, 0, -1).normalize() // „nach vorn kippen" aus Sicht der Iso-Kamera
 const SPRING = 7 // Rückfederung: Steifigkeit (kritisch gedämpft → sanft, ohne Überschwingen)
 const GLIDE_MS = 450 // so lange gleitet die Insel nach dem Loslassen mit Schwung weiter
+const ISLAND_R = 1.4 // grob die begehbare Inselfläche (Welteinheiten) – dort wirbelt Sturm den Boden auf
+
+/** Was der Sturm auf dieser Insel vom Boden aufwirbelt (bei Schneedecke: Schnee). */
+const GROUND: Record<IslandId, string[]> = {
+  insel: ['gras_hell', 'laub_hell', 'moos'],
+  palme: ['sand', 'strand', 'sand_dunkel'],
+  kuh: ['gras', 'gras_hell', 'laub_hell'],
+}
+
+/** Teile, aus denen der Sturm Blätter reißt: je Sekunde bei vollem Sturm. */
+const LEAF_SOURCES: { name: string; colors: string[]; rate: number }[] = [
+  { name: 'Baum_1', colors: ['laub', 'laub_hell', 'laub_dunkel'], rate: 7 },
+  { name: 'Baum_2', colors: ['laub', 'laub_hell'], rate: 2.5 },
+  { name: 'Baum_3', colors: ['laub', 'laub_hell'], rate: 2.5 },
+  ...[1, 2, 3, 4].map((i) => ({ name: `Busch_${i}`, colors: ['laub', 'laub_hell'], rate: 1.5 })),
+  ...[1, 2, 3, 4, 5, 6].map((i) => ({ name: `Gras_${i}`, colors: ['gras', 'gras_hell'], rate: 0.8 })),
+]
 
 /**
  * Die Wetterinsel. Liest benannte Teile aus dem GLB (aus tools/build-placeholders.mjs bzw. Blockbench) und animiert
@@ -97,6 +125,10 @@ export function Island({ model: modelId }: { model: IslandId }) {
       windowMat: windowMat ?? null,
       crystalMat: crystalMat ?? null,
       chimney: get('Schornstein'),
+      leafSources: LEAF_SOURCES.flatMap((src) => {
+        const node = get(src.name)
+        return node ? [{ ...src, node, acc: Math.random() }] : []
+      }),
     }
   }, [model])
 
@@ -127,7 +159,13 @@ export function Island({ model: modelId }: { model: IslandId }) {
     return () => smoke.forEach((m) => c.remove(m))
   }, [parts.chimney, smoke])
 
+  // Dauer-Verhalten der Insel (z. B. die Kuh), aus dem Register – eins pro geladenem Modell.
+  const behaviour = useMemo(() => BEHAVIOUR[modelId]?.({ get: parts.get, particles }) ?? null, [modelId, parts, particles])
+  useEffect(() => () => behaviour?.dispose?.(), [behaviour])
+
   const seen = useRef({ tap: 0, surprise: 0 })
+  const groundAcc = useRef(0)
+  const tmp = useMemo(() => new Vector3(), [])
   const spinFactor = useRef(1)
   const ndc = useMemo(() => new Vector2(), [])
 
@@ -139,32 +177,59 @@ export function Island({ model: modelId }: { model: IslandId }) {
     const reduced = live.reduced
     const inp = live.input
 
-    // --- Antippen: Strahl in die Szene → welches Teil? → versteckte Animation
-    const ctx: GagParts | null =
-      bounce.current && spin.current
-        ? { get: parts.get, bounce: bounce.current, fx, particles, reduced }
-        : null
-    if (ctx && inp.tap.n !== seen.current.tap) {
+    // --- Antippen: Strahl in die Szene → welches Teil? → versteckte Animation (Register: domain/islands.ts)
+    const sp = spin.current
+    const bn = bounce.current
+    const makeCtx = (at: Vector3, part: string | null, forced: boolean): GagContext => {
+      const ctx: GagContext = {
+        get: parts.get,
+        bounce: bn!,
+        fx,
+        particles,
+        reduced,
+        at,
+        part,
+        forced,
+        behaviour,
+        state: s,
+        run: (g) => {
+          if (hasGag(modelId, g)) GAG_IMPL[g].run({ ...ctx, part: GAGS[g].parts[0] ?? null })
+        },
+      }
+      return ctx
+    }
+    /** Gag ohne Tap starten (Überraschung, Entwicklermenü oder von selbst): am Hauptteil des Gags. */
+    const runNamed = (gag: GagId, forced: boolean) => {
+      if (!sp || !bn || !hasGag(modelId, gag)) return
+      const part = GAGS[gag].parts.find((p) => parts.get(p)) ?? null
+      const o = part ? parts.get(part) : null
+      const at = o ? sp.worldToLocal(o.getWorldPosition(new Vector3())).add(new Vector3(0, 0.3, 0)) : new Vector3()
+      GAG_IMPL[gag].run(makeCtx(at, part, forced))
+      live.lastGag = gag
+    }
+    if (sp && bn && inp.tap.n !== seen.current.tap) {
       seen.current.tap = inp.tap.n
       ndc.set((inp.tap.x / state.size.width) * 2 - 1, -(inp.tap.y / state.size.height) * 2 + 1)
       state.raycaster.setFromCamera(ndc, state.camera)
       const hit = state.raycaster.intersectObject(model, true).find((h) => isShown(h.object))
       if (hit) {
-        let gag = gagFor(hit.object, model)
+        let found = findGag(modelId, hit.object, model)
         // Wiese getroffen? Kleine Teile in der Nähe gewinnen – sonst sind sie auf dem Handy kaum zu treffen.
-        if (gag === 'Insel_Basis') gag = nearestSmallPart(hit.point, parts.get) ?? gag
-        if (gag) runGag(gag, spin.current!.worldToLocal(hit.point.clone()), ctx)
-        live.lastGag = gag ?? hit.object.name
+        if (found?.gag === 'Insel_Basis') found = nearestSmallPart(modelId, hit.point, parts.get) ?? found
+        const ctx = makeCtx(sp.worldToLocal(hit.point.clone()), found?.part ?? hit.object.name, false)
+        if (found) GAG_IMPL[found.gag].run(ctx)
+        behaviour?.onTap?.(found?.gag ?? null, ctx)
+        live.lastGag = found?.gag ?? hit.object.name
       }
     }
-    if (ctx && inp.surprise !== seen.current.surprise) {
+    if (sp && bn && inp.surprise !== seen.current.surprise) {
       seen.current.surprise = inp.surprise
-      const gag = inp.surpriseName ?? SURPRISES[Math.floor(Math.random() * SURPRISES.length)]!
-      const o = parts.get(gag)
-      const at = o
-        ? spin.current!.worldToLocal(o.getWorldPosition(new Vector3())).add(new Vector3(0, 0.3, 0))
-        : new Vector3()
-      runGag(gag, at, ctx)
+      const named = inp.surpriseName
+      inp.surpriseName = undefined // sonst bliebe ein einmal gewählter Gag für Enter & Co. hängen
+      const pool = surprisesOf(modelId, s.daylight < 0.3)
+      const gag: GagId | undefined =
+        named && hasGag(modelId, named) ? named : named ? undefined : pool[Math.floor(Math.random() * pool.length)]
+      if (gag) runNamed(gag, !!named)
     }
 
     // --- Drehen durch den Nutzer: erst Schwung, dann sanft (kritisch gedämpft) zurück auf 0
@@ -195,18 +260,68 @@ export function Island({ model: modelId }: { model: IslandId }) {
     const islandRot = (spin.current?.rotation.y ?? 0) + inp.yaw
     // Windrichtung relativ zur gedrehten Insel
     const localWind = s.windAngle - islandRot
-    const gust = 0.6 + 0.4 * Math.sin(t * 1.7) * Math.sin(t * 0.63)
+    const gust = gustAt(t, s.wind)
+    const storm = stormOf(s.wind) // 0 bei leichtem Wind … 1 bei vollem Sturm
+    const wx = Math.cos(localWind) // Windrichtung in Insel-Koordinaten
+    const wz = -Math.sin(localWind)
+    // Luft für die Partikel: Blätter & Co. fliegen mit dem Wind davon
+    const airSpeed = reduced ? 0 : (s.wind * 1.2 + storm * 2.4) * gust
+    particles.air.set(wx * airSpeed, 0, wz * airSpeed)
 
-    // Bäume: Neigung in Windrichtung + Wackeln (der große Baum ist schwer und neigt sich weniger)
+    // Dauer-Verhalten der Insel (Kuh grast, läuft, schläft …)
+    behaviour?.tick({
+      s,
+      t,
+      dt,
+      reduced,
+      localWind,
+      gust,
+      camera: state.camera,
+      forceState: inp.forceState,
+      run: (g) => runNamed(g, false),
+    })
+
+    // Bäume: Neigung in Windrichtung + Wackeln (der große Baum ist schwer und neigt sich weniger).
+    // Kippen in Richtung (wx, wz): rotation.z = −wx·Winkel, rotation.x = wz·Winkel.
     parts.trees.forEach((tree, i) => {
       if (!tree) return
-      const stiff = i === 0 ? 0.3 : 1
-      const lean = s.wind * 0.14 * gust * stiff
-      const wob = reduced ? 0 : Math.sin(t * (1.5 + s.wind * 3) + i * 1.3) * (0.015 + s.wind * 0.05) * stiff
+      const stiff = i === 0 ? 0.45 : 1
+      const lean = (s.wind * 0.14 + storm * 0.22) * gust * stiff
+      const wob = reduced
+        ? 0
+        : Math.sin(t * (1.5 + s.wind * 3 + storm * 5) + i * 1.3) * (0.015 + s.wind * 0.05 + storm * 0.07) * stiff
       const shake = i === 0 ? Math.sin(t * 38) * fx.treeShake * 0.06 : 0
-      tree.rotation.x = Math.cos(localWind) * (lean + wob) + shake * 0.5
-      tree.rotation.z = -Math.sin(localWind) * (lean + wob) + shake
+      tree.rotation.x = wz * (lean + wob) + shake * 0.5
+      tree.rotation.z = -wx * (lean + wob) + shake
     })
+
+    // Sturm reißt Blätter aus Bäumen und Büschen und wirbelt den Boden auf
+    if (!reduced && storm > 0 && sp) {
+      const rate = storm * gust * live.particleFactor
+      for (const src of parts.leafSources) {
+        src.acc += dt * src.rate * rate
+        if (src.acc < 1) continue
+        const n = Math.floor(src.acc)
+        src.acc -= n
+        box.setFromObject(src.node)
+        tmp.set(
+          box.min.x + Math.random() * (box.max.x - box.min.x),
+          box.min.y + (0.55 + Math.random() * 0.45) * (box.max.y - box.min.y),
+          box.min.z + Math.random() * (box.max.z - box.min.z),
+        )
+        particles.spawn(sp.worldToLocal(tmp), src.colors, n, LEAF)
+      }
+      groundAcc.current += dt * 5 * rate
+      if (groundAcc.current >= 1) {
+        const n = Math.floor(groundAcc.current)
+        groundAcc.current -= n
+        const a = Math.random() * Math.PI * 2
+        const rr = Math.sqrt(Math.random()) * ISLAND_R
+        tmp.set(Math.cos(a) * rr, 0.08, Math.sin(a) * rr)
+        const colors = s.snow > 0.3 ? ['schnee', 'eis'] : GROUND[modelId]
+        particles.spawn(tmp, colors, n, DUST)
+      }
+    }
 
     // Vogel: sitzt in der Krone, fliegt beim Antippen eine Runde um die Insel
     if (parts.bird) {
@@ -222,24 +337,33 @@ export function Island({ model: modelId }: { model: IslandId }) {
       b.rotation.set(0, p > 0 && p < 1 ? -a : 0, p > 0 && p < 1 ? Math.sin(t * 28) * 0.5 : 0)
     }
 
-    // Fahne: dreht sich in den Wind, hängt bei Flaute
+    // Fahne: weht mit dem Wind (das Tuch zeigt entlang +X), hängt bei Flaute, knattert im Sturm
     if (parts.cloth) {
-      const flap = reduced ? 0 : Math.sin(t * (4 + s.wind * 10)) * (0.06 + 0.22 * s.wind)
-      parts.cloth.rotation.y = -localWind + Math.PI / 2 + flap + fx.flagSpin
+      const flap = reduced
+        ? 0
+        : Math.sin(t * (4 + s.wind * 10 + storm * 10)) * (0.06 + 0.22 * s.wind + 0.12 * storm) * gust
+      parts.cloth.rotation.y = localWind + flap + fx.flagSpin
       parts.cloth.rotation.z = -(1 - Math.min(1, s.wind * 1.6)) * 1.25
     }
 
     // Ranken schaukeln im Wind
     if (parts.vines) {
-      const sway = reduced ? 0 : Math.sin(t * (1.2 + s.wind * 2)) * (0.03 + s.wind * 0.08)
-      parts.vines.rotation.z = sway + Math.sin(t * 7) * fx.vineSwing * 0.25
-      parts.vines.rotation.x = Math.cos(t * 5) * fx.vineSwing * 0.12
+      const sway = reduced ? 0 : Math.sin(t * (1.2 + s.wind * 2 + storm * 5)) * (0.03 + s.wind * 0.08 + storm * 0.12)
+      const blow = storm * 0.25 * gust // im Sturm wehen die Ranken vom Fels weg
+      parts.vines.rotation.z = sway - wx * blow + Math.sin(t * 7) * fx.vineSwing * 0.25
+      parts.vines.rotation.x = wz * blow + Math.cos(t * 5) * fx.vineSwing * 0.12
     }
 
-    // Kleiner Felsbrocken schwebt
+    // Kleiner Felsbrocken schwebt – im Sturm treibt er ein Stück ab und schaukelt
     if (parts.chunk) {
-      const bob = reduced ? 0 : Math.sin(t * 0.7 + 1) * 0.06
-      parts.chunk.position.y = (parts.chunk.userData.baseY as number) + bob + fx.chunkDrop
+      const c = parts.chunk
+      const bob = reduced ? 0 : Math.sin(t * (0.7 + storm * 1.5) + 1) * (0.06 + storm * 0.04)
+      const drift = reduced ? 0 : storm * 0.12 * gust
+      c.position.set(
+        (c.userData.baseX as number) + wx * drift,
+        (c.userData.baseY as number) + bob + fx.chunkDrop,
+        (c.userData.baseZ as number) + wz * drift,
+      )
     }
 
     // Pfütze wächst mit Regen
@@ -261,14 +385,11 @@ export function Island({ model: modelId }: { model: IslandId }) {
         (1 - s.daylight) * 1.8 + s.clouds * s.rain * 0.6 + fx.windowFlash * 2
     if (parts.crystalMat) parts.crystalMat.emissiveIntensity = (1 - s.daylight) * 0.9 + fx.crystalGlow * 2.5
 
-    // Rauch: folgt dem Wind; beim Antippen des Hauses kurz kräftig
+    // Rauch: folgt dem Wind (im Sturm flach weggerissen); beim Antippen des Hauses kurz kräftig
     smoke.forEach((m) => {
-      const ph = ((reduced ? 0 : t * (0.25 + fx.smokeBoost * 0.35)) + (m.userData.phase as number)) % 1
-      m.position.set(
-        Math.cos(localWind) * ph * s.wind * 1.4,
-        0.45 + ph * 1.2,
-        -Math.sin(localWind) * ph * s.wind * 1.4,
-      )
+      const ph = ((reduced ? 0 : t * (0.25 + storm * 0.4 + fx.smokeBoost * 0.35)) + (m.userData.phase as number)) % 1
+      const away = ph * (s.wind * 1.4 + storm * 1.6)
+      m.position.set(wx * away, 0.45 + ph * 1.2 * (1 - storm * 0.65), wz * away)
       m.scale.setScalar((0.6 + ph * 1.6) * (1 + fx.smokeBoost * 0.8))
       ;(m.material as MeshStandardMaterial).opacity = (1 - ph) * (0.7 + fx.smokeBoost * 0.3)
     })
@@ -292,23 +413,40 @@ export function Island({ model: modelId }: { model: IslandId }) {
   )
 }
 
-const SMALL_PARTS: GagName[] = ['Steine', 'Kristall', 'Pfuetze', 'Fahne', 'Baum_2', 'Baum_3', 'Felsbrocken']
 const MAGNET = 0.28 // Welteinheiten (≈ 4–5 Modellpixel)
+/** Sturm-Partikel: Blätter segeln und taumeln, Bodenkrümel fliegen flach. */
+const LEAF = { speed: 0.3, up: 0.35, gravity: -0.7, life: 2.2, size: 0.05, drag: 1.6, spin: 7 }
+const DUST = { speed: 0.2, up: 0.7, gravity: -1.6, life: 1.3, size: 0.04, drag: 2.5, spin: 4 }
 const box = new Box3()
 
-/** Kleines Teil, dessen Hülle nahe am Trefferpunkt liegt (großzügige Trefferfläche für Finger). */
-function nearestSmallPart(point: Vector3, get: (n: string) => Object3D | null): GagName | null {
-  let best: GagName | null = null
-  let bestD = MAGNET
-  for (const name of SMALL_PARTS) {
-    const o = get(name)
-    if (!o || !isShown(o)) continue
-    const d = box.setFromObject(o).distanceToPoint(point)
-    if (d < bestD) {
-      bestD = d
-      best = name
-    }
+interface Found {
+  gag: GagId
+  part: string
+}
+
+/** Getroffenes Teil → zuständiger Gag dieser Insel (Unterteile zählen über ihre Eltern mit). */
+function findGag(id: IslandId, hit: Object3D, root: Object3D): Found | null {
+  for (let o: Object3D | null = hit; o && o !== root; o = o.parent) {
+    const gag = gagForPart(id, o.name)
+    if (gag) return { gag, part: o.name }
   }
+  return null
+}
+
+/** Kleines Teil, dessen Hülle nahe am Trefferpunkt liegt (großzügige Trefferfläche für Finger). */
+function nearestSmallPart(id: IslandId, point: Vector3, get: (n: string) => Object3D | null): Found | null {
+  let best: Found | null = null
+  let bestD = MAGNET
+  for (const gag of smallGagsOf(id))
+    for (const part of GAGS[gag].parts) {
+      const o = get(part)
+      if (!o || !isShown(o)) continue
+      const d = box.setFromObject(o).distanceToPoint(point)
+      if (d < bestD) {
+        bestD = d
+        best = { gag, part }
+      }
+    }
   return best
 }
 

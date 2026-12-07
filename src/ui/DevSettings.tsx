@@ -1,4 +1,4 @@
-import { useEffect, useId } from 'react'
+import { useEffect, useId, useState } from 'react'
 import {
   DEV_RAINBOW,
   DEV_WEATHER_OPTIONS,
@@ -8,10 +8,10 @@ import {
   nextDevHour,
   type ManualKey,
 } from '../domain/devScene'
+import { gagsOf, islandDef, ISLANDS, statesOf, type GagId } from '../domain/islands'
 import { useLocateMe } from '../location/useStartLocation'
 import { DEFAULT_PLACE, writeUrl } from '../location/urlState'
 import { live } from '../scene/live'
-import type { GagName } from '../scene/islandFx'
 import { useApp } from '../state/store'
 
 /**
@@ -29,20 +29,6 @@ const MANUAL_LABEL: Record<ManualKey, string> = {
   sunshine: 'Sonnenschein',
   rainbow: 'Regenbogen',
 }
-
-const GAGS: { name: GagName; label: string }[] = [
-  { name: 'Baum_1', label: 'Baum 1' },
-  { name: 'Baum_2', label: 'Baum 2' },
-  { name: 'Baum_3', label: 'Baum 3' },
-  { name: 'Haus', label: 'Haus' },
-  { name: 'Fahne', label: 'Fahne' },
-  { name: 'Pfuetze', label: 'Pfütze' },
-  { name: 'Steine', label: 'Steine' },
-  { name: 'Kristall', label: 'Kristall' },
-  { name: 'Ranken', label: 'Ranken' },
-  { name: 'Felsbrocken', label: 'Felsbrocken' },
-  { name: 'Insel_Basis', label: 'Insel' },
-]
 
 /** Immer gemountet (auch bei geschlossenem Menü): rechnet den Szenen-Override und treibt den Zeitraffer. */
 export function DevDriver() {
@@ -134,7 +120,25 @@ export function DevSettings({ onClose }: { onClose: () => void }) {
   const locateMe = useLocateMe()
   const weatherId = useId()
 
-  const gag = (name?: GagName) => {
+  const island = useApp((s) => s.island)
+  const gags = gagsOf(island)
+  const states = statesOf(island)
+  const [forced, setForced] = useState(live.input.forceState ?? 'auto')
+  const force = (id: string) => {
+    live.input.forceState = id === 'auto' ? undefined : id
+    setForced(id)
+  }
+  // Inselwechsel: festgesetzten Zustand der alten Insel vergessen (nicht beim Öffnen des Menüs)
+  const [shownIsland, setShownIsland] = useState(island)
+  if (shownIsland !== island) {
+    setShownIsland(island)
+    setForced('auto')
+  }
+  useEffect(() => {
+    if (forced === 'auto') live.input.forceState = undefined
+  }, [forced])
+
+  const gag = (name?: GagId) => {
     // Auf schmalen Bildschirmen liegt das Menü über der Insel – erst schließen, damit man die Animation sieht.
     if (window.matchMedia('(max-width: 899px)').matches) onClose()
     live.input.surpriseName = name
@@ -236,17 +240,45 @@ export function DevSettings({ onClose }: { onClose: () => void }) {
           ))}
       </fieldset>
 
-      <p className="label dev-sub">Insel-Animationen</p>
+      <p className="label dev-sub">Insel</p>
+      <div className="dev-chips">
+        {ISLANDS.map((i) => (
+          <button
+            key={i.id}
+            type="button"
+            aria-pressed={i.id === island}
+            onClick={() => useApp.getState().setIsland(i.id)}
+          >
+            {i.name}
+          </button>
+        ))}
+      </div>
+
+      {/* Welche Animationen es gibt, steht im Insel-Register (src/domain/islands.ts) */}
+      <p className="label dev-sub">Antippen · {islandDef(island).name}</p>
       <div className="dev-chips">
         <button type="button" onClick={() => gag()}>
           Zufall
         </button>
-        {GAGS.map((g) => (
-          <button key={g.name} type="button" onClick={() => gag(g.name)}>
+        {gags.map((g) => (
+          <button key={g.id} type="button" onClick={() => gag(g.id)}>
             {g.label}
           </button>
         ))}
       </div>
+
+      {states.length > 0 && (
+        <>
+          <p className="label dev-sub">Zustand</p>
+          <div className="dev-chips">
+            {states.map((st) => (
+              <button key={st.id} type="button" aria-pressed={forced === st.id} onClick={() => force(st.id)}>
+                {st.label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
 
       <p className="label dev-sub">App</p>
       <div className="dev-chips">

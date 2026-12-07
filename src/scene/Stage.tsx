@@ -10,6 +10,7 @@ import { Island } from './Island'
 import { Lights } from './Lights'
 import { live, PREVIEW, SHOT } from './live'
 import { Precipitation } from './Precipitation'
+import { WindStreaks } from './WindStreaks'
 import { Rainbow } from './Rainbow'
 import { ps1Uniforms } from './ps1'
 import { Stars } from './Stars'
@@ -152,6 +153,7 @@ export default function Stage({
           </Suspense>
           {!PREVIEW && <Clouds />}
           {!PREVIEW && <Precipitation />}
+          {!PREVIEW && <WindStreaks />}
         </FlightRig>
         {import.meta.env.DEV && <DevPerf />}
         {SHOT && <Debug />}

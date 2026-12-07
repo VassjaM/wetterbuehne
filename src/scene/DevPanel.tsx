@@ -1,6 +1,7 @@
 import { button, folder, Leva, useControls } from 'leva'
 import { useEffect } from 'react'
 import { DEV_RAINBOW, DEV_WEATHER_OPTIONS, devSceneState } from '../domain/devScene'
+import { gagsOf, statesOf, type GagId } from '../domain/islands'
 import { useApp } from '../state/store'
 import { live } from './live'
 
@@ -21,10 +22,19 @@ const qUhr = Q.has('uhr') ? Number(Q.get('uhr')) : null
 // z. B. ?wetter=regenbogen&uhr=13&regenvorbei=30 → Regen ist seit 30 min vorbei (Regenbogen-Nachlauf)
 const qRegenVorbei = Q.has('regenvorbei') ? Number(Q.get('regenvorbei')) : 0
 const KNOWN = new Set(DEV_WEATHER_OPTIONS.map((o) => o.code))
+// z. B. ?insel=kuh&zustand=schlafen → Dauer-Zustand der Insel festsetzen (Werte: statesOf in domain/islands.ts)
+const qZustand = Q.get('zustand')
+if (qZustand) live.input.forceState = qZustand
+
+const surprise = (name?: GagId) => {
+  live.input.surpriseName = name
+  live.input.surprise++
+}
 
 export default function DevPanel() {
   const place = useApp((s) => s.place)
   const setOverride = useApp((s) => s.setSceneOverride)
+  const island = useApp((s) => s.island)
 
   const v = useControls({
     Testpult: folder({
@@ -50,8 +60,29 @@ export default function DevPanel() {
       },
       windrichtung: { value: 240, min: 0, max: 360, step: 5 },
     }),
-    'Insel-Überraschung': button(() => void live.input.surprise++),
   })
+
+  // Insel-Animationen: je nach Insel andere Knöpfe (Register in domain/islands.ts)
+  useControls(
+    'Insel',
+    () => {
+      const states = statesOf(island)
+      return {
+        Zufall: button(() => surprise()),
+        ...Object.fromEntries(gagsOf(island).map((g) => [g.label, button(() => surprise(g.id))])),
+        ...(states.length
+          ? {
+              zustand: {
+                options: Object.fromEntries(states.map((s) => [s.label, s.id])),
+                value: live.input.forceState ?? states[0]!.id,
+                onChange: (id: string) => void (live.input.forceState = id === 'auto' ? undefined : id),
+              },
+            }
+          : {}),
+      }
+    },
+    [island],
+  )
 
   useEffect(() => {
     if (!v.aktiv) {

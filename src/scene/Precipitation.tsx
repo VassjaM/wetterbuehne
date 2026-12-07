@@ -1,6 +1,7 @@
 import { useFrame } from '@react-three/fiber'
 import { useMemo, useRef } from 'react'
-import { BoxGeometry, InstancedMesh, MeshBasicMaterial, MeshStandardMaterial, Object3D } from 'three'
+import { BoxGeometry, InstancedMesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, Vector3 } from 'three'
+import { gust, storm, windDir } from '../domain/wind'
 import { live } from './live'
 
 const MAX_RAIN = 700
@@ -10,6 +11,10 @@ const TOP = 5.5
 const BOTTOM = -3.5
 /** Grob die Inselfläche (Radius), auf der Tropfen „aufkommen". */
 const ISLAND_R = 1.75
+const RAIN_FALL = 9 // Fallgeschwindigkeit Regen (Welteinheiten/s)
+const SNOW_FALL = 0.9
+const UP = new Vector3(0, 1, 0)
+const MAX_SHIFT = 4.5
 
 interface P {
   x: number
@@ -19,15 +24,31 @@ interface P {
   ph: number
 }
 
-function spawn(p: P, anywhere: boolean) {
+/**
+ * Neues Teilchen über der Insel. `driftX/Z` = waagerechter Versatz je Höheneinheit (Wind ÷ Fallgeschwindigkeit):
+ * Bei Wind startet es entsprechend weiter auf der Seite, aus der der Wind kommt – so kommt es trotzdem über der
+ * Insel an, statt daneben.
+ */
+function spawn(p: P, anywhere: boolean, driftX = 0, driftZ = 0) {
   const a = Math.random() * Math.PI * 2
   const r = Math.sqrt(Math.random()) * RADIUS
-  p.x = Math.cos(a) * r
-  p.z = Math.sin(a) * r
   p.y = anywhere ? BOTTOM + Math.random() * (TOP - BOTTOM) : TOP + Math.random() * 1.5
+  // Versatz gegen den Wind, höchstens MAX_SHIFT (Schnee im Sturm fliegt fast waagerecht)
+  let ox = -driftX * Math.max(0, p.y)
+  let oz = -driftZ * Math.max(0, p.y)
+  const len = Math.hypot(ox, oz)
+  if (len > MAX_SHIFT) {
+    ox *= MAX_SHIFT / len
+    oz *= MAX_SHIFT / len
+  }
+  p.x = Math.cos(a) * r + ox
+  p.z = Math.sin(a) * r + oz
   p.v = 0.8 + Math.random() * 0.4
   p.ph = Math.random() * Math.PI * 2
 }
+
+/** Weit genug weg, um neu zu starten (Spielraum für den Versatz durch den Wind). */
+const outside = (p: P) => Math.abs(p.x) > RADIUS + 5 || Math.abs(p.z) > RADIUS + 5
 
 /** Regen und Schnee als instanzierte Voxel-Partikel. Anzahl folgt Intensität und Leistungsstufe. */
 export function Precipitation() {
@@ -58,6 +79,7 @@ export function Precipitation() {
         emissiveIntensity: 0.25,
       }),
       dummy: new Object3D(),
+      dir: new Vector3(),
     }
   }, [])
 
@@ -67,8 +89,12 @@ export function Precipitation() {
     const dt = Math.min(dtRaw, 0.05)
     const t = state.clock.elapsedTime
     const slow = live.reduced ? 0.4 : 1
-    const windX = Math.cos(s.windAngle) * s.wind
-    const windZ = -Math.sin(s.windAngle) * s.wind
+    // Waagerechte Windgeschwindigkeit: leichter Wind schiebt sanft, Sturm treibt Regen und Schnee schräg über die Insel
+    const st = storm(s.wind)
+    const w = windDir(s.windAngle)
+    const strength = s.wind * (live.reduced ? 1 : gust(t, s.wind))
+    const rainWind = strength * 3 + st * 5
+    const snowWind = strength * 1.6 + st * 3
     const d = res.dummy
 
     // ---- Regen
@@ -76,19 +102,23 @@ export function Precipitation() {
     if (rain) {
       const n = Math.floor(MAX_RAIN * Math.min(1, s.rain) * live.particleFactor)
       rain.count = n
-      const speed = 9 * slow
+      const speed = RAIN_FALL * slow
+      const vx = w.x * rainWind * slow
+      const vz = w.z * rainWind * slow
+      // Tropfen zeigen in Flugrichtung (schräg im Wind), für alle gleich
+      d.quaternion.setFromUnitVectors(UP, res.dir.set(-vx, speed, -vz).normalize())
+      const driftX = vx / speed
+      const driftZ = vz / speed
       for (let i = 0; i < n; i++) {
         const p = res.rain[i]!
         p.y -= speed * p.v * dt
-        p.x += windX * 3 * dt * slow
-        p.z += windZ * 3 * dt * slow
+        p.x += vx * dt
+        p.z += vz * dt
         const onIsland = p.y < 0.05 && p.x * p.x + p.z * p.z < ISLAND_R * ISLAND_R
-        if (p.y < BOTTOM || onIsland || Math.abs(p.x) > RADIUS + 1 || Math.abs(p.z) > RADIUS + 1)
-          spawn(p, false)
+        if (p.y < BOTTOM || onIsland || outside(p)) spawn(p, false, driftX, driftZ)
         d.position.set(p.x, p.y, p.z)
-        // Tropfen kippen mit dem Wind
-        d.rotation.set(windZ * 0.35, 0, -windX * 0.35)
-        d.scale.set(1, 0.7 + p.v * 0.6, 1)
+        // Im Sturm längere Striche – sieht schneller aus
+        d.scale.set(1, (0.7 + p.v * 0.6) * (1 + st * 0.5), 1)
         d.updateMatrix()
         rain.setMatrixAt(i, d.matrix)
       }
@@ -103,12 +133,14 @@ export function Precipitation() {
       snow.count = n
       for (let i = 0; i < n; i++) {
         const p = res.snow[i]!
-        p.y -= 0.9 * p.v * dt * slow
-        p.x += (windX * 1.6 + Math.sin(t * 1.3 + p.ph) * 0.25) * dt * slow
-        p.z += (windZ * 1.6 + Math.cos(t * 1.1 + p.ph) * 0.25) * dt * slow
+        const swirl = 0.25 + st * 0.6 // Sturm: Flocken wirbeln wild
+        p.y -= SNOW_FALL * p.v * dt * slow
+        p.x += (w.x * snowWind + Math.sin(t * (1.3 + st * 2) + p.ph) * swirl) * dt * slow
+        p.z += (w.z * snowWind + Math.cos(t * (1.1 + st * 2) + p.ph) * swirl) * dt * slow
         const onIsland = p.y < 0.05 && p.x * p.x + p.z * p.z < ISLAND_R * ISLAND_R
-        if (p.y < BOTTOM || onIsland || Math.abs(p.x) > RADIUS + 1 || Math.abs(p.z) > RADIUS + 1)
-          spawn(p, false)
+        // Im Sturm fliegen Flocken fast waagerecht: dann in jeder Höhe auf der Windseite neu starten
+        if (p.y < BOTTOM || onIsland || outside(p))
+          spawn(p, st > 0.3, (w.x * snowWind) / SNOW_FALL, (w.z * snowWind) / SNOW_FALL)
         d.position.set(p.x, p.y, p.z)
         d.rotation.set(p.ph + t * 0.5, p.ph, 0)
         d.scale.setScalar(0.7 + p.v * 0.5)
