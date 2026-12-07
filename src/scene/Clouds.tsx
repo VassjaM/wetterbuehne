@@ -81,6 +81,8 @@ export function Clouds() {
     let c = mix(palette.wolke_hell, palette.stein, Math.max(s.rain, s.clouds * 0.25))
     c = mix(c, palette.stein_dunkel, s.thunder * 0.8)
     c = mix(c, palette.wolke_hell, Math.min(1, s.fog * 0.85 + s.snow * 0.6))
+    // Scheint die Sonne (z. B. Schauer mit Lücken – Regenbogenwetter), leuchten die Wolken sonnenbeschienen hell.
+    c = mix(c, palette.wolke_hell, s.sunshine * 0.45 * (1 - s.thunder))
     mat.color.set(color.set(c))
   })
 

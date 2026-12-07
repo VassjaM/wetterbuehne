@@ -1,3 +1,4 @@
+import { fogFade, rainNearby } from './rainbow'
 import { getSceneState, type SceneState } from './sceneState'
 import { describeWeather, WMO } from './wmo'
 
@@ -21,6 +22,10 @@ export interface DevControls {
   wind: number
   fog: number
   thunder: number
+  sunshine: number
+  rainbow: number
+  /** Regen vorbei vor … Minuten (0 = regnet noch) – zum Prüfen des Regenbogen-Nachlaufs. */
+  rainAgo: number
   /** Zeitraffer: Uhrzeit läuft automatisch weiter. */
   timelapse: boolean
 }
@@ -37,17 +42,32 @@ export const DEV_DEFAULTS: DevControls = {
   wind: 0.2,
   fog: 0,
   thunder: 0,
+  sunshine: 1,
+  rainbow: 0,
+  rainAgo: 0,
   timelapse: false,
 }
 
-export const MANUAL_KEYS = ['rain', 'snow', 'clouds', 'wind', 'fog', 'thunder'] as const
+export const MANUAL_KEYS = ['rain', 'snow', 'clouds', 'wind', 'fog', 'thunder', 'sunshine', 'rainbow'] as const
 export type ManualKey = (typeof MANUAL_KEYS)[number]
 
-/** Alle bekannten WMO-Codes mit deutschem Text, aufsteigend. */
-export const DEV_WEATHER_OPTIONS: { code: number; label: string }[] = Object.keys(WMO)
-  .map(Number)
-  .sort((a, b) => a - b)
-  .map((code) => ({ code, label: describeWeather(code) }))
+/**
+ * Eigene Wetterlage nur fürs Testen (kein WMO-Code): leichte Regenschauer (80) mit Sonnenlücken – klassisches
+ * Regenbogenwetter. Die Physik gilt trotzdem: nachts und bei Sonne über 42° kein Bogen.
+ */
+export const DEV_RAINBOW = -1
+const RAINBOW_BASE_CODE = 80
+/** Wettercode, wenn der Regen vorbei ist: teils bewölkt, Sonne kommt heraus. */
+const AFTER_RAIN_CODE = 2
+
+/** Alle bekannten WMO-Codes mit deutschem Text, aufsteigend; am Ende die Test-Wetterlage „Regenbogen". */
+export const DEV_WEATHER_OPTIONS: { code: number; label: string }[] = [
+  ...Object.keys(WMO)
+    .map(Number)
+    .sort((a, b) => a - b)
+    .map((code) => ({ code, label: describeWeather(code) })),
+  { code: DEV_RAINBOW, label: 'Regenbogen (Sonne + Regen)' },
+]
 
 /** 13.25 → „13:15", 24 → „24:00". */
 export function formatDevHour(hour: number): string {
@@ -71,21 +91,48 @@ export function dateAtHour(base: Date, hour: number): Date {
 }
 
 export function devSceneState(c: DevControls, place: { lat: number; lon: number }, base: Date): SceneState {
-  const entry = WMO[c.code] ?? WMO[0]!
+  const rainbowMode = c.code === DEV_RAINBOW
+  const code = rainbowMode ? RAINBOW_BASE_CODE : c.code
+  const entry = WMO[code] ?? WMO[0]!
+  const date = dateAtHour(base, c.hour)
+  // „Regen vorbei vor …": nur bei der Wetterlage Regenbogen (der Regler ist sonst ausgeblendet). Am Ort regnet es
+  // nicht mehr, die Sonne kommt heraus – die Tropfen in Sichtweite rechnet dieselbe Funktion wie bei echten Daten,
+  // aus künstlichen 15-Minuten-Werten.
+  const after = rainbowMode && c.rainAgo > 0 && entry.liquid !== undefined
+  const lastWet = new Date(date.getTime() - c.rainAgo * 60_000)
+  const sceneCode = after ? AFTER_RAIN_CODE : code
+  const sceneEntry = WMO[sceneCode]!
   const s = getSceneState(
     {
-      weatherCode: c.code,
-      cloudCover: entry.scene.clouds * 100,
-      precipitation: entry.scene.rain * 4,
-      snowfall: entry.scene.snow * 2,
+      weatherCode: sceneCode,
+      // Regenbogen-Lage und nach dem Regen: lockere Wolken, damit die Sonne durchkommt
+      cloudCover: rainbowMode || after ? 50 : sceneEntry.scene.clouds * 100,
+      precipitation: sceneEntry.scene.rain * 4,
+      snowfall: sceneEntry.scene.snow * 2,
       windSpeed: c.manual ? c.wind * 50 : 10,
       windGusts: 0,
       windDirection: c.windDirection,
       lat: place.lat,
       lon: place.lon,
+      // Keine Strahlungsdaten: Sonnenschein wird aus Wolken, Niederschlag und Tageslicht geschätzt.
+      ...(after && {
+        rainNearby: rainNearby([{ time: lastWet, rain: 1 }], date, 0),
+        liquid: entry.liquid,
+      }),
     },
-    dateAtHour(base, c.hour),
+    date,
   )
   if (!c.manual) return s
-  return { ...s, rain: c.rain, snow: c.snow, clouds: c.clouds, wind: c.wind, fog: c.fog, thunder: c.thunder }
+  return {
+    ...s,
+    rain: c.rain,
+    snow: c.snow,
+    clouds: c.clouds,
+    wind: c.wind,
+    fog: c.fog,
+    thunder: c.thunder,
+    sunshine: c.sunshine,
+    // Regler = Stärke ohne Nebel; Nebel dämpft wie bei echten Daten (rainbowAmount)
+    rainbow: c.rainbow * fogFade(c.fog),
+  }
 }

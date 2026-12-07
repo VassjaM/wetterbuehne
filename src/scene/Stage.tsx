@@ -10,6 +10,7 @@ import { Island } from './Island'
 import { Lights } from './Lights'
 import { live, PREVIEW, SHOT } from './live'
 import { Precipitation } from './Precipitation'
+import { Rainbow } from './Rainbow'
 import { ps1Uniforms } from './ps1'
 import { Stars } from './Stars'
 import { Sun } from './Sun'
@@ -144,6 +145,7 @@ export default function Stage({
           target={target}
           onSnap={() => setShownIsland(islandRef.current)}
         >
+          {!PREVIEW && <Rainbow />}
           {!PREVIEW && <Sun />}
           <Suspense fallback={null}>
             <Island model={shownIsland} />

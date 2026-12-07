@@ -23,6 +23,8 @@ export interface CurrentWeather {
   windSpeed: number
   windDirection: number
   windGusts: number
+  /** Direkte Sonnenstrahlung (W/m²); `null`, wenn die API keinen Wert liefert */
+  directNormalIrradiance: number | null
 }
 
 export interface HourlyPoint {
@@ -49,7 +51,10 @@ export interface DailyPoint {
 
 export interface QuarterHourPoint {
   time: Date
+  /** Niederschlag gesamt (mm / 15 min) */
   precipitation: number
+  /** Nur flüssiger Anteil (mm / 15 min) */
+  rain: number
 }
 
 export interface Forecast {

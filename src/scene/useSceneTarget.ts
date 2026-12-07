@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Forecast, Place } from '../data/types'
+import { rainNearby, recentLiquid } from '../domain/rainbow'
 import { getSceneState, type SceneInput, type SceneState } from '../domain/sceneState'
 import { useApp } from '../state/store'
 
@@ -13,9 +14,17 @@ export function useNow(intervalMs = 60_000): Date {
   return now
 }
 
-export function toSceneInput(forecast: Forecast | undefined, place: Place): SceneInput {
+export function toSceneInput(forecast: Forecast | undefined, place: Place, now: Date): SceneInput {
   const c = forecast?.current
+  // Regenbogen: Tropfen in Sichtweite (auch kurz nach/vor dem Regen) und welche Art Tropfen.
+  const nearby = forecast ? rainNearby(forecast.minutely15, now, c?.rain ?? 0) : undefined
+  const liquid = forecast
+    ? (recentLiquid(c?.weatherCode ?? 0, forecast.hourly, now) ?? (nearby ? 'rain' : null))
+    : undefined
   return {
+    dni: c?.directNormalIrradiance ?? null,
+    rainNearby: nearby,
+    liquid,
     weatherCode: c?.weatherCode ?? 1,
     cloudCover: c?.cloudCover ?? 20,
     precipitation: c?.precipitation ?? 0,
@@ -32,7 +41,7 @@ export function toSceneInput(forecast: Forecast | undefined, place: Place): Scen
 export function useSceneTarget(forecast: Forecast | undefined, place: Place): SceneState {
   const now = useNow()
   const override = useApp((s) => s.sceneOverride)
-  const input = toSceneInput(forecast, place)
+  const input = toSceneInput(forecast, place, now)
   const key = JSON.stringify(input)
   return useMemo(() => {
     const s = getSceneState(input, now)

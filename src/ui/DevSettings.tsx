@@ -1,5 +1,6 @@
 import { useEffect, useId } from 'react'
 import {
+  DEV_RAINBOW,
   DEV_WEATHER_OPTIONS,
   devSceneState,
   formatDevHour,
@@ -25,6 +26,8 @@ const MANUAL_LABEL: Record<ManualKey, string> = {
   wind: 'Wind',
   fog: 'Nebel',
   thunder: 'Gewitter',
+  sunshine: 'Sonnenschein',
+  rainbow: 'Regenbogen',
 }
 
 const GAGS: { name: GagName; label: string }[] = [
@@ -172,6 +175,19 @@ export function DevSettings({ onClose }: { onClose: () => void }) {
             ))}
           </select>
         </div>
+
+        {/* Regenbogen-Nachlauf prüfen: Regen ist vorbei, die Sonne kommt heraus (nur bei Wetterlage Regenbogen) */}
+        {dev.code === DEV_RAINBOW && (
+          <Slider
+            label="Regen vorbei vor"
+            value={dev.rainAgo}
+            min={0}
+            max={60}
+            step={5}
+            display={dev.rainAgo === 0 ? 'regnet noch' : `${dev.rainAgo} min`}
+            onChange={(rainAgo) => setDev({ rainAgo })}
+          />
+        )}
 
         <Slider
           label="Uhrzeit"

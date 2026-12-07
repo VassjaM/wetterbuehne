@@ -4,10 +4,20 @@
  */
 import { getPosition } from 'suncalc'
 import { luminance, mix } from './color'
-import { wmoEntry } from './wmo'
+import { rainbowAmount, sunshineFromDni } from './rainbow'
+import { wmoEntry, type Liquid } from './wmo'
 
 /** Was die Szene vom Wetter wissen muss – bewusst schmal, damit Tests einfach bleiben. */
 export interface SceneInput {
+  /**
+   * Optional (echte Daten): direkte Normalstrahlung in W/m². Fehlt sie (`undefined`/`null`), wird der
+   * Sonnenschein aus Bewölkung, Niederschlag und Tageslicht geschätzt.
+   */
+  dni?: number | null
+  /** Optional: Regen in Sichtweite 0–1 (`domain/rainbow.ts → rainNearby`). Ersatz: regnet es laut Code? */
+  rainNearby?: number
+  /** Optional: Tropfenart in der Luft. Ersatz: aus dem Wettercode. */
+  liquid?: Liquid | null
   weatherCode: number
   /** 0–100 % */
   cloudCover: number
@@ -33,6 +43,10 @@ export interface SceneState {
   wind: number
   fog: number
   thunder: number
+  /** Direkte Sonne am Ort: 0 = keine (Nacht, dichte Wolken), 1 = volle Sonne */
+  sunshine: number
+  /** Regenbogen-Stärke (Deckkraft): direkte Sonne + Tropfen in Sichtweite, Sonne unter 42° (domain/rainbow.ts) */
+  rainbow: number
   /** 0 = Horizont oder darunter, 1 = Sonne ≥ 60° hoch */
   sunElevation: number
   /** weicher Tag-Anteil inkl. Dämmerung: 0 = Nacht, 1 = Tag */
@@ -80,11 +94,20 @@ const LIGHT = {
 }
 
 /**
+ * Geschätzter Sonnenschein ohne Strahlungsdaten (Testpult, Tests): Tag, keine geschlossene Decke,
+ * dichter Niederschlag schluckt Licht.
+ */
+export function estimateSunshine(daylight: number, clouds: number, precip: number): number {
+  return clamp01(daylight * (1 - smoothstep(0.75, 0.95, clouds)) * (1 - precip * 0.5))
+}
+
+/**
  * Zielzustand der Szene für ein Wetter (Code, Bewölkung, Niederschlag, Wind) an einem Ort zu einer Uhrzeit.
  * Die Szene blendet jedes Frame weich dorthin (SceneDriver in scene/Stage.tsx).
  */
 export function getSceneState(input: SceneInput, date: Date): SceneState {
-  const base = wmoEntry(input.weatherCode).scene
+  const entry = wmoEntry(input.weatherCode)
+  const base = entry.scene
   // suncalc v2 liefert Grad; Azimut im Uhrzeigersinn ab Nord.
   const sun = getPosition(date, input.lat, input.lon)
   const altDeg = sun.altitude
@@ -102,6 +125,16 @@ export function getSceneState(input: SceneInput, date: Date): SceneState {
   const wind = clamp01(Math.max(input.windSpeed / 50, input.windGusts / 90))
   const fog = base.fog
   const thunder = base.thunder
+  const sunshine =
+    input.dni != null ? sunshineFromDni(input.dni) : estimateSunshine(daylight, clouds, Math.max(rain, snow))
+  const rainbow = rainbowAmount({
+    rainNearby: input.rainNearby ?? (rain > 0 ? 1 : 0),
+    liquid: input.liquid !== undefined ? input.liquid : (entry.liquid ?? null),
+    sunshine,
+    sunAltDeg: altDeg,
+    fog,
+    snow,
+  })
 
   // Himmel: Tag ↔ Nacht, Dämmerung darübergelegt, dann Richtung grau je nach Bedeckung/Niederschlag.
   const gloom = clamp01(clouds * 0.7 + Math.max(rain, snow) * 0.3 + fog * 0.4)
@@ -128,6 +161,8 @@ export function getSceneState(input: SceneInput, date: Date): SceneState {
     wind,
     fog,
     thunder,
+    sunshine,
+    rainbow,
     sunElevation,
     daylight,
     twilight,
@@ -152,6 +187,8 @@ export const NUMERIC_KEYS = [
   'wind',
   'fog',
   'thunder',
+  'sunshine',
+  'rainbow',
   'sunElevation',
   'daylight',
   'twilight',

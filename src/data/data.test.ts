@@ -20,6 +20,7 @@ const RAW: RawForecast = {
     wind_speed_10m: 14.2,
     wind_direction_10m: 230,
     wind_gusts_10m: 31,
+    direct_normal_irradiance: 210,
   },
   hourly: {
     time: [1796212800, 1796216400],
@@ -41,14 +42,16 @@ const RAW: RawForecast = {
     precipitation_sum: [3.2],
     precipitation_probability_max: [80],
   },
-  minutely_15: { time: [1796212800], precipitation: [0.1] },
+  minutely_15: { time: [1796212800], precipitation: [0.1], rain: [0.08] },
 }
 
 describe('openMeteo', () => {
   it('baut die URL mit allen Blöcken', () => {
     const url = new URL(buildForecastUrl(50.9375, 6.9603))
     expect(url.searchParams.get('latitude')).toBe('50.9375')
-    expect(url.searchParams.get('minutely_15')).toBe('precipitation')
+    expect(url.searchParams.get('minutely_15')).toBe('precipitation,rain')
+    expect(url.searchParams.get('past_minutely_15')).toBe('4')
+    expect(url.searchParams.get('current')).toContain('direct_normal_irradiance')
     expect(url.searchParams.get('daily')).toContain('sunrise')
     expect(url.searchParams.get('timezone')).toBe('auto')
   })
@@ -62,6 +65,12 @@ describe('openMeteo', () => {
     expect(f.hourly[1]!.isDay).toBe(false)
     expect(f.daily[0]!.sunrise.getTime()).toBe(1796195160 * 1000)
     expect(f.minutely15[0]!.precipitation).toBe(0.1)
+    expect(f.minutely15[0]!.rain).toBe(0.08)
+    expect(f.current.directNormalIrradiance).toBe(210)
+  })
+  it('fehlende Direktstrahlung bleibt null (nicht 0 = „keine Sonne")', () => {
+    const raw: RawForecast = { ...RAW, current: { ...RAW.current, direct_normal_irradiance: null } }
+    expect(parseForecast(raw).current.directNormalIrradiance).toBeNull()
   })
   it('kommt ohne minutely_15 aus', () => {
     const rest: RawForecast = { ...RAW, minutely_15: undefined }

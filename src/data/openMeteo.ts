@@ -19,6 +19,8 @@ const CURRENT = [
   'wind_speed_10m',
   'wind_direction_10m',
   'wind_gusts_10m',
+  // Direkte Sonnenstrahlung senkrecht zur Sonne (W/m²) – „Sonnenschein" nach WMO ab 120 W/m²
+  'direct_normal_irradiance',
 ]
 const HOURLY = [
   'temperature_2m',
@@ -46,10 +48,13 @@ export function buildForecastUrl(lat: number, lon: number): string {
     current: CURRENT.join(','),
     hourly: HOURLY.join(','),
     daily: DAILY.join(','),
-    minutely_15: 'precipitation',
+    // `rain` = nur flüssiger Niederschlag (für den Regenbogen)
+    minutely_15: 'precipitation,rain',
     timezone: 'auto',
     forecast_days: '7',
     forecast_minutely_15: '16',
+    // Die letzte Stunde dazu: Regenbogen leuchtet noch in der abziehenden Schauerwand
+    past_minutely_15: '4',
     timeformat: 'unixtime',
     wind_speed_unit: 'kmh',
   })
@@ -68,6 +73,8 @@ export interface RawForecast {
 
 const num = (v: number | null | undefined) => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
 const date = (unix: number | null | undefined) => new Date(num(unix) * 1000)
+/** Wie `num`, aber fehlende Werte bleiben `null` (wenn 0 eine falsche Aussage wäre). */
+const numOrNull = (v: number | null | undefined) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 
 export function parseForecast(raw: RawForecast): Forecast {
   const c = raw.current
@@ -92,6 +99,7 @@ export function parseForecast(raw: RawForecast): Forecast {
       windSpeed: num(c.wind_speed_10m),
       windDirection: num(c.wind_direction_10m),
       windGusts: num(c.wind_gusts_10m),
+      directNormalIrradiance: numOrNull(c.direct_normal_irradiance),
     },
     hourly: (h.time ?? []).map((t, i) => ({
       time: date(t),
@@ -116,6 +124,7 @@ export function parseForecast(raw: RawForecast): Forecast {
     minutely15: (m.time ?? []).map((t, i) => ({
       time: date(t),
       precipitation: num(m.precipitation?.[i]),
+      rain: num(m.rain?.[i]),
     })),
   }
 }

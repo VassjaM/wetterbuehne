@@ -17,7 +17,7 @@ const WET = 0.05
  * Liefert null, wenn für den Ort keine 15-Minuten-Daten vorliegen.
  */
 export function rainNowcast(
-  points: QuarterHourPoint[],
+  points: Pick<QuarterHourPoint, 'time' | 'precipitation'>[],
   now: Date,
   timeZone: string,
   kind: 'Regen' | 'Schnee' = 'Regen',

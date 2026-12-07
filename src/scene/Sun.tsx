@@ -61,8 +61,9 @@ export function Sun() {
     }
 
     const day = s.daylight
-    const sunVis =
-      day * (1 - smooth(0.8, 1, s.clouds)) * (1 - s.fog * 0.8) * (1 - Math.max(s.rain, s.snow) * 0.6)
+    // Sonne = direkte Sonnenstrahlung (echte Daten, sonst geschätzt – domain/sceneState.ts). So steht sie genau dann
+    // am Himmel, wenn auch ein Regenbogen entstehen kann.
+    const sunVis = s.sunshine * (1 - s.fog * 0.8)
     const moonVis =
       (1 - day) * (1 - smooth(0.6, 0.95, s.clouds)) * (1 - s.fog * 0.8) * (1 - Math.max(s.rain, s.snow))
     const isSun = day >= 0.5
@@ -74,7 +75,8 @@ export function Sun() {
     g.position.set(-2.4, height, 0.7)
     const bob = live.reduced ? 0 : Math.sin(state.clock.elapsedTime * 0.5) * 0.04
     g.position.y += bob
-    g.scale.setScalar((isSun ? 0.85 : 0.5) * (0.6 + 0.4 * vis))
+    // Feste Größe: schwacher Sonnenschein macht die Sonne nur blasser (Deckkraft), nicht kleiner.
+    g.scale.setScalar(isSun ? 0.85 : 0.5)
     g.rotation.y = state.clock.elapsedTime * (live.reduced ? 0 : 0.05)
     mat.color.copy(isSun ? SUN : MOON)
     mat.opacity = vis

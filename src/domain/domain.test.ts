@@ -126,10 +126,60 @@ describe('getSceneState', () => {
     expect(getSceneState({ ...base, windSpeed: 25, windGusts: 0 }, NOON).wind).toBeCloseTo(0.5)
     expect(getSceneState({ ...base, windSpeed: 200, windGusts: 200 }, NOON).wind).toBe(1)
   })
+  describe('Sonnenschein & Regenbogen', () => {
+    // Köln 21. Juni: Sonne ≈ 15° um 18:00 UTC (Regenbogen möglich), ≈ 62° mittags (zu hoch)
+    const EVENING = new Date('2026-06-21T18:00:00Z')
+    const shower = { ...base, weatherCode: 80, cloudCover: 50, precipitation: 1 }
+    it('Sonnenschein aus Direktstrahlung, sonst geschätzt', () => {
+      expect(getSceneState({ ...base, dni: 400 }, NOON).sunshine).toBe(1)
+      expect(getSceneState({ ...base, dni: 0 }, NOON).sunshine).toBe(0)
+      expect(getSceneState(base, NOON).sunshine).toBe(1) // klar, ohne Daten
+      expect(getSceneState({ ...base, weatherCode: 3, cloudCover: 100 }, NOON).sunshine).toBe(0)
+      expect(getSceneState(base, MIDNIGHT).sunshine).toBe(0)
+    })
+    it('Schauer mit Sonne bei tiefer Sonne → kräftig', () => {
+      expect(getSceneState(shower, EVENING).rainbow).toBeGreaterThan(0.6)
+      expect(getSceneState({ ...shower, dni: 400 }, EVENING).rainbow).toBeGreaterThan(0.85)
+    })
+    it('Sonne über 42° (Sommer mittags) → keiner', () => {
+      expect(getSceneState({ ...shower, dni: 400 }, NOON).rainbow).toBe(0)
+    })
+    it('nachts nie', () => {
+      expect(getSceneState(shower, MIDNIGHT).rainbow).toBe(0)
+    })
+    it('Landregen ohne Direktstrahlung → keiner, mit Lücke → ja', () => {
+      expect(getSceneState({ ...base, weatherCode: 63, cloudCover: 100, dni: 0 }, EVENING).rainbow).toBe(0)
+      expect(getSceneState({ ...base, weatherCode: 63, cloudCover: 90, dni: 300 }, EVENING).rainbow).toBeGreaterThan(0.6)
+    })
+    it('Niesel blass, Schnee/Nebel/trocken nie', () => {
+      const drizzle = getSceneState({ ...base, weatherCode: 53, cloudCover: 60, dni: 300 }, EVENING).rainbow
+      expect(drizzle).toBeGreaterThan(0.3)
+      expect(drizzle).toBeLessThan(0.6)
+      for (const code of [0, 2, 45, 71, 73, 85]) {
+        expect(getSceneState({ ...base, weatherCode: code, dni: 300 }, EVENING).rainbow, `Code ${code}`).toBe(0)
+      }
+    })
+    it('nach dem Regen: Nachlauf über rainNearby', () => {
+      const after = { ...base, weatherCode: 2, cloudCover: 50, dni: 300, liquid: 'rain' as const }
+      expect(getSceneState({ ...after, rainNearby: 1 }, EVENING).rainbow).toBeGreaterThan(0.85)
+      expect(getSceneState({ ...after, rainNearby: 0 }, EVENING).rainbow).toBe(0)
+    })
+  })
   it('alle 0–1-Werte bleiben im Bereich', () => {
     for (const code of Object.keys(WMO).map(Number)) {
       const s = getSceneState({ ...base, weatherCode: code, precipitation: 50, snowfall: 50 }, NOON)
-      for (const k of ['rain', 'snow', 'clouds', 'wind', 'fog', 'thunder', 'daylight', 'twilight'] as const) {
+      for (const k of [
+        'rain',
+        'snow',
+        'clouds',
+        'wind',
+        'fog',
+        'thunder',
+        'sunshine',
+        'rainbow',
+        'daylight',
+        'twilight',
+      ] as const) {
         expect(s[k]).toBeGreaterThanOrEqual(0)
         expect(s[k]).toBeLessThanOrEqual(1)
       }
@@ -140,6 +190,11 @@ describe('getSceneState', () => {
     const b = getSceneState({ ...base, weatherCode: 65, precipitation: 8 }, NOON)
     const m = lerpSceneState(a, b, 0.5)
     expect(m.rain).toBeCloseTo(0.5)
+    const evening = new Date('2026-06-21T18:00:00Z')
+    const dry = getSceneState(base, evening)
+    const c = getSceneState({ ...base, weatherCode: 80, cloudCover: 50, dni: 300 }, evening)
+    expect(c.rainbow).toBeGreaterThan(0.5)
+    expect(lerpSceneState(dry, c, 0.5).rainbow).toBeCloseTo(c.rainbow / 2)
     expect(lerpSceneState(a, b, 0).skyTop).toBe(a.skyTop)
     expect(lerpSceneState(a, b, 1).skyTop).toBe(b.skyTop)
   })
