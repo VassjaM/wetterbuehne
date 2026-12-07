@@ -17,6 +17,7 @@ import {
   type Pose,
 } from '../../domain/cowWalk'
 import type { GagId } from '../../domain/islands'
+import { storm as stormOf } from '../../domain/wind'
 import { ps1 } from '../ps1'
 import { burst, isBusy, once, resetSeries, squash, tapSeries } from './common'
 import { smallTree } from './gags'
@@ -55,6 +56,7 @@ export interface CowGagValues {
   tremble: number // 0–1: Zittern (Schreck)
   fall: number // Inseldrehung: so weit ist die losgelöste Kuh in Weltrichtung nach unten gefallen
   tumble: number // Inseldrehung: Überschlag der losgelösten Kuh (rad)
+  blown: number // Sturmböe: so weit wird die Kuh zusätzlich mit dem Wind weggeschoben (Welteinheiten)
 }
 
 export interface CowRig extends IslandBehaviour {
@@ -87,6 +89,7 @@ export const cowBehaviour: BehaviourFactory = ({ get, particles }) => {
   const schirm = get('Schirm')
   const dach = get('Schirm_Dach')
   if (schwanz) schwanz.rotation.order = 'YXZ' // erst kippen (z), dann um die Hochachse drehen (Propeller)
+  if (kuh) kuh.rotation.order = 'YXZ' // Gegen-den-Wind-Lehnen (x/z) im eigenen Rahmen, dann Blickrichtung (y)
 
   // UFO: unsichtbar, Lichtkegel mit eigenem, durchsichtigem Material (idempotent – StrictMode)
   const ufoNode = get('UFO')
@@ -129,6 +132,7 @@ export const cowBehaviour: BehaviourFactory = ({ get, particles }) => {
     tremble: 0,
     fall: 0,
     tumble: 0,
+    blown: 0,
   }
 
   // --- Zustand
@@ -153,6 +157,11 @@ export const cowBehaviour: BehaviourFactory = ({ get, particles }) => {
   let nextPuff = 0
   let earTwitch = 0
   let nextUfo = 0 // Uhrzeit (s) des nächsten UFO-Besuchs von selbst; 0 = nicht geplant (Tag)
+  // Sturm: die Kuh stemmt sich gegen den Wind, wird ein Stück geschoben, kneift die Augen zu …
+  let windPush = 0
+  let brace = 0
+  let inside = 0 // Schirm umgestülpt (0–1)
+  let nextHop = 0
   const eaten = TUFTS.map(() => 0)
 
   const tmp = new Vector3()
@@ -295,6 +304,27 @@ export const cowBehaviour: BehaviourFactory = ({ get, particles }) => {
       headPitch += (pitchTarget - headPitch) * k(reduced ? 20 : 2.5)
       const shiver = mode === 'frieren' ? 1 : 0
 
+      // --- Sturm: wie sehr die Kuh zu kämpfen hat (0 = gar nicht). Liegend bietet sie dem Wind kaum Fläche.
+      const storm = reduced ? 0 : stormOf(s.wind)
+      const standing = 1 - lie
+      const windCow = f.localWind - pose.heading // Windrichtung im Rahmen der Kuh (Kopf = +X)
+      const gustOver = Math.max(0, Math.min(1, (f.gust - 0.95) * 2)) // nur in kräftigen Böen
+      brace += (storm * f.gust * standing - brace) * k(4)
+      windPush += (storm * (0.05 + 0.12 * gustOver) * standing - windPush) * k(2.5)
+      // Ab und zu hebt eine Böe sie kurz an – sie rudert und landet ein Stück weiter (zurück schiebt sie der Wind nicht)
+      if (storm > 0.7 && !locked && standing > 0.9 && t > nextHop) {
+        if (nextHop && gustOver > 0.5) {
+          rig.lock(1500)
+          gsap
+            .timeline()
+            .to(g, { y: 0.28, paddle: 1, blown: 0.22, duration: 0.4, ease: 'power2.out' })
+            .to(g, { y: 0, duration: 0.45, ease: 'bounce.out' })
+            .to(g, { paddle: 0, duration: 0.2 }, '<0.2')
+            .to(g, { blown: 0, duration: 1.4, ease: 'sine.inOut' })
+          nextHop = t + 7 + Math.random() * 7
+        } else if (!nextHop) nextHop = t + 3 + Math.random() * 4
+      } else if (storm <= 0.7) nextHop = 0
+
       // --- Kuh platzieren: Laufposition + Hinlegen + Gags (Salto um die Körpermitte)
       if (kuh) {
         const fs = Math.sin(g.flip)
@@ -302,12 +332,15 @@ export const cowBehaviour: BehaviourFactory = ({ get, particles }) => {
         const ox = CENTER_H * fs // Ausgleich, damit sich die Kuh um ihre Mitte dreht statt um die Hufe
         const oy = CENTER_H - CENTER_H * fc
         const h = pose.heading + g.spin
+        const push = windPush + g.blown
         kuh.position.set(
-          pose.x + Math.cos(h) * ox,
+          pose.x + Math.cos(h) * ox + Math.cos(f.localWind) * push,
           -LIE_DROP * lie + g.y + oy,
-          pose.z - Math.sin(h) * ox,
+          pose.z - Math.sin(h) * ox - Math.sin(f.localWind) * push,
         )
-        kuh.rotation.set(0, h, g.flip)
+        // Gegen den Wind lehnen: Oberseite zeigt gegen die Windrichtung (−cos wc, +sin wc im Rahmen der Kuh)
+        const leanIn = brace * 0.2
+        kuh.rotation.set(Math.sin(windCow) * leanIn, h, g.flip + Math.cos(windCow) * leanIn)
         const sq = g.squash
         kuh.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5)
 
@@ -336,36 +369,42 @@ export const cowBehaviour: BehaviourFactory = ({ get, particles }) => {
       if (maul) {
         const chewing = (mode === 'grasen' && !moving) || mode === 'wiederkaeuen' || mode === 'liegen'
         const chew = chewing && !reduced ? (0.5 + 0.5 * Math.sin(t * 9)) * 0.22 : 0
-        maul.rotation.z = -Math.max(chew, g.mouth * 0.6)
+        const flap = reduced ? 0 : brace * gustOver * (0.5 + 0.5 * Math.sin(t * 31)) * 0.35 // Backen flattern
+        maul.rotation.z = -Math.max(chew, g.mouth * 0.6, flap)
       }
       if (augen) {
         if (t > nextBlink + 0.13) nextBlink = t + 2 + Math.random() * 3
         const blink = t > nextBlink && !reduced
         const closed = (mode === 'schlafen' && g.wake < 0.5) || blink
-        augen.scale.y = closed ? 0.15 : 1
+        augen.scale.y = closed ? 0.15 : 1 - 0.6 * brace // im Sturm kneift sie die Augen zusammen
       }
 
-      // Ohren: hängen leicht, zucken ab und zu, flattern im Wind
-      const windCow = f.localWind - pose.heading
+      // Ohren: hängen leicht, zucken ab und zu, flattern im Wind – im Sturm wie kleine Flügel
       if (!reduced && Math.random() < dt * 0.4) earTwitch = 1
       earTwitch = Math.max(0, earTwitch - dt * 4)
-      const flutter = reduced ? 0 : Math.sin(t * 11) * s.wind * 0.15
+      const flutter = reduced ? 0 : Math.sin(t * (11 + storm * 16)) * (s.wind * 0.15 + brace * 0.35)
       const tw = Math.sin(earTwitch * Math.PI * 3) * earTwitch * 0.5
-      if (ohrL) ohrL.rotation.set(-0.35 - tw + flutter - lie * 0.3, 0, 0)
-      if (ohrR) ohrR.rotation.set(0.35 + flutter * 0.7 + lie * 0.3, 0, 0)
+      const spread = brace * 0.6
+      if (ohrL) ohrL.rotation.set(-0.35 - tw + flutter - spread - lie * 0.3, 0, 0)
+      if (ohrR) ohrR.rotation.set(0.35 + flutter * 0.7 + spread + lie * 0.3, 0, 0)
 
       // Glocke pendelt beim Laufen und bimmelt beim Muh
       if (glocke)
         glocke.rotation.z = reduced
           ? 0
-          : Math.sin(t * 9) * (walkAmt * 0.25 + g.bell * 0.6) + Math.sin(t * 23) * g.bell * 0.15
+          : Math.sin(t * 9) * (walkAmt * 0.25 + g.bell * 0.6 + brace * 0.35) + Math.sin(t * 23) * (g.bell * 0.15 + brace * gustOver * 0.2)
 
-      // Schwanz: wedelt; Wind drückt ihn zur Seite; Propeller-Gag
+      // Schwanz: wedelt; Wind drückt ihn zur Seite und weht ihn im Sturm hoch wie eine Fahne; Propeller-Gag
       if (schwanz) {
-        const wag = reduced ? 0 : Math.sin(t * (mode === 'schlafen' ? 0.8 : 2.4)) * 0.35
-        const push = Math.sin(windCow) * s.wind * 0.6
+        const wag = reduced ? 0 : Math.sin(t * (mode === 'schlafen' ? 0.8 : 2.4)) * 0.35 * (1 - brace)
+        const push = Math.sin(windCow) * (s.wind * 0.6 + brace * 0.5) + (reduced ? 0 : Math.sin(t * 19) * brace * 0.2)
+        const lift = brace * 1.1
         tailAngle += dt * g.prop * 28
-        schwanz.rotation.set((wag + push) * (1 - g.prop), tailAngle * Math.min(1, g.prop * 3), -g.prop * 1.85)
+        schwanz.rotation.set(
+          (wag + push) * (1 - g.prop),
+          tailAngle * Math.min(1, g.prop * 3),
+          -Math.max(g.prop * 1.85, lift),
+        )
       }
 
       // Beine: Schrittfolge (diagonal), einknicken beim Liegen, rudern in der Luft
@@ -377,7 +416,9 @@ export const cowBehaviour: BehaviourFactory = ({ get, particles }) => {
         const step = Math.sin(phase) * 0.45 * walkAmt * diag
         const fold = (front ? -1.35 : 1.35) * lie
         const pad = reduced ? 0 : Math.sin(t * 22 + i * 1.6) * 0.7 * g.paddle
-        b.rotation.set(0, 0, step + fold + pad)
+        // In Böen trippelt sie auf der Stelle, um nicht umzufallen
+        const scrab = reduced ? 0 : Math.sin(t * 17 + i * 1.9) * 0.3 * brace * gustOver
+        b.rotation.set(0, 0, step + fold + pad + scrab)
       })
 
       // Gras: wiegt im Wind; angefressene Büschel wachsen wieder nach
@@ -385,33 +426,43 @@ export const cowBehaviour: BehaviourFactory = ({ get, particles }) => {
         if (!gr) return
         if (i === tuft && mode === 'grasen' && !moving && headPitch < -0.8) eaten[i] = Math.min(0.75, eaten[i]! + dt * 0.08)
         else eaten[i] = Math.max(0, eaten[i]! - dt * 0.06)
-        const sway = reduced ? 0 : Math.sin(t * (1.6 + s.wind * 3) + i * 1.7) * (0.04 + s.wind * 0.12)
-        gr.rotation.set(Math.cos(f.localWind) * (s.wind * 0.18 + sway), 0, -Math.sin(f.localWind) * (s.wind * 0.18 + sway))
+        const sway = reduced
+          ? 0
+          : Math.sin(t * (1.6 + s.wind * 3 + storm * 5) + i * 1.7) * (0.04 + s.wind * 0.12 + storm * 0.12)
+        const bend = s.wind * 0.18 + storm * 0.3 * f.gust + sway
+        // Kippen in Windrichtung (wx, wz): rotation.x = wz·Winkel, rotation.z = −wx·Winkel
+        gr.rotation.set(-Math.sin(f.localWind) * bend, 0, -Math.cos(f.localWind) * bend)
         gr.scale.set(1, 1 - eaten[i]!, 1)
       })
 
       // Büsche schaukeln im Wind
       buesche.forEach((b, i) => {
         if (!b) return
-        const wob = reduced ? 0 : Math.sin(t * (1.5 + s.wind * 3) + i * 1.3) * (0.015 + s.wind * 0.05)
-        const lean = s.wind * 0.12
-        b.rotation.x = Math.cos(f.localWind) * (lean + wob)
-        b.rotation.z = -Math.sin(f.localWind) * (lean + wob)
+        const wob = reduced
+          ? 0
+          : Math.sin(t * (1.5 + s.wind * 3 + storm * 5) + i * 1.3) * (0.015 + s.wind * 0.05 + storm * 0.06)
+        const lean = s.wind * 0.12 + storm * 0.16 * f.gust
+        b.rotation.x = -Math.sin(f.localWind) * (lean + wob)
+        b.rotation.z = -Math.cos(f.localWind) * (lean + wob)
       })
 
       // Schirm: bei Regen/Schnee aufgespannt, sonst zu; schaukelt im Wind
       const wantOpen = Math.max(0, Math.min(1, (s.rain > 0.12 || s.snow > 0.2 ? 1 : 0) + g.umbrella))
       umbrellaOpen += (wantOpen - umbrellaOpen) * k(reduced ? 20 : 4)
+      // Im Sturm stülpt eine kräftige Böe den offenen Schirm um
+      inside += ((umbrellaOpen > 0.6 && storm * f.gust > 1.05 ? 1 : 0) - inside) * k(inside > 0.5 ? 1.5 : 8)
       if (dach) {
         const o = 0.18 + 0.82 * umbrellaOpen
-        dach.scale.set(o, 1, o)
+        dach.scale.set(o, 1 - 2 * inside, o)
         dach.rotation.y = g.umbrellaSpin
       }
       if (schirm) {
-        const sw = reduced ? 0 : Math.sin(t * (1.3 + s.wind * 4)) * (0.02 + s.wind * 0.08) * (0.4 + umbrellaOpen)
-        const lean = s.wind * 0.08 * umbrellaOpen
-        schirm.rotation.x = Math.cos(f.localWind) * (lean + sw)
-        schirm.rotation.z = -Math.sin(f.localWind) * (lean + sw)
+        const sw = reduced
+          ? 0
+          : Math.sin(t * (1.3 + s.wind * 4 + storm * 6)) * (0.02 + s.wind * 0.08 + storm * 0.08) * (0.4 + umbrellaOpen)
+        const lean = (s.wind * 0.08 + storm * 0.2 * f.gust) * (0.3 + umbrellaOpen)
+        schirm.rotation.x = -Math.sin(f.localWind) * (lean + sw)
+        schirm.rotation.z = -Math.cos(f.localWind) * (lean + sw)
       }
 
       // Schlaf-„Z" (wachsen beim Aufsteigen und verblassen), Atemwölkchen beim Frieren
@@ -457,6 +508,7 @@ export const cowBehaviour: BehaviourFactory = ({ get, particles }) => {
           tremble: 0,
           fall: 0,
           tumble: 0,
+          blown: 0,
         })
         rig.lock((d + 1.9) * 1000)
         wakeUp(rig, d + 1.9)

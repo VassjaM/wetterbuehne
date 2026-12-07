@@ -6,6 +6,7 @@
 import {
   BoxGeometry,
   Color,
+  Euler,
   InstancedMesh,
   Matrix4,
   MeshStandardMaterial,
@@ -18,9 +19,10 @@ import { ps1 } from './ps1'
 const palette = paletteJson.colors as Record<string, string>
 
 // ---------------------------------------------------------------------------
-// Partikel: kleine Voxel (Blätter, Tropfen, Funken), die wegfliegen und mit der Schwerkraft fallen.
+// Partikel: kleine Voxel (Blätter, Tropfen, Funken), die wegfliegen, mit der Schwerkraft fallen und vom Wind
+// mitgenommen werden.
 // ---------------------------------------------------------------------------
-const MAX = 72
+const MAX = 160
 
 interface Particle {
   life: number
@@ -29,6 +31,11 @@ interface Particle {
   v: Vector3
   g: number
   s: number
+  /** Wie stark die Luft das Teilchen mitnimmt (1/s): Blätter viel, Erde wenig. */
+  drag: number
+  /** Taumeln (rad/s), 0 = keins. */
+  spin: number
+  rot: Euler
 }
 
 export class Particles {
@@ -39,6 +46,8 @@ export class Particles {
   private q = new Quaternion()
   private sc = new Vector3()
   private c = new Color()
+  /** Luftbewegung (Wind) in Insel-Koordinaten, Welteinheiten/s – von Island.tsx jedes Frame gesetzt. */
+  readonly air = new Vector3()
 
   constructor() {
     const mat = ps1(new MeshStandardMaterial({ roughness: 1 }))
@@ -48,7 +57,7 @@ export class Particles {
     this.list = Array.from({ length: MAX }, (_, i) => {
       this.mesh.setMatrixAt(i, this.m.makeScale(0, 0, 0))
       this.mesh.setColorAt(i, this.c.set('#ffffff'))
-      return { life: 0, max: 1, p: new Vector3(), v: new Vector3(), g: 0, s: 0.06 }
+      return { life: 0, max: 1, p: new Vector3(), v: new Vector3(), g: 0, s: 0.06, drag: 0.8, spin: 0, rot: new Euler() }
     })
   }
 
@@ -57,7 +66,7 @@ export class Particles {
     origin: Vector3,
     colors: string[],
     count: number,
-    { speed = 1.2, up = 1.6, gravity = -5, life = 1.1, size = 0.07 } = {},
+    { speed = 1.2, up = 1.6, gravity = -5, life = 1.1, size = 0.07, drag = 0.8, spin = 0 } = {},
   ) {
     for (let k = 0; k < count; k++) {
       const i = this.next
@@ -70,6 +79,9 @@ export class Particles {
       pt.g = gravity
       pt.max = pt.life = life * (0.7 + Math.random() * 0.5)
       pt.s = size * (0.7 + Math.random() * 0.6)
+      pt.drag = drag
+      pt.spin = spin * (0.5 + Math.random())
+      pt.rot.set(Math.random() * 6, Math.random() * 6, 0)
       this.mesh.setColorAt(i, this.c.set(palette[colors[k % colors.length]!] ?? colors[k % colors.length]!))
     }
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true
@@ -81,9 +93,18 @@ export class Particles {
       if (pt.life <= 0) continue
       pt.life -= dt
       pt.v.y += pt.g * dt
-      pt.v.multiplyScalar(Math.exp(-dt * 0.8))
+      // Luftwiderstand: waagerecht nimmt die Luft (der Wind) das Teilchen mit, senkrecht bremst sie nur
+      const k = 1 - Math.exp(-dt * pt.drag)
+      pt.v.x += (this.air.x - pt.v.x) * k
+      pt.v.z += (this.air.z - pt.v.z) * k
+      pt.v.y *= Math.exp(-dt * 0.8)
       pt.p.addScaledVector(pt.v, dt)
       const s = pt.life > 0 ? pt.s * Math.min(1, (pt.life / pt.max) * 2.5) : 0
+      if (pt.spin) {
+        pt.rot.x += pt.spin * dt
+        pt.rot.y += pt.spin * 0.7 * dt
+        this.q.setFromEuler(pt.rot)
+      } else this.q.identity()
       this.m.compose(pt.p, this.q, this.sc.set(s, s, s))
       this.mesh.setMatrixAt(i, this.m)
     }

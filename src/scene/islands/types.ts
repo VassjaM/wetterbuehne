@@ -38,6 +38,8 @@ export interface BehaviourFrame {
   reduced: boolean
   /** Windrichtung relativ zur (gedrehten) Insel, Radiant. */
   localWind: number
+  /** Böenfaktor um 1 herum (siehe `domain/wind.ts`), im Sturm mit kräftigen Spitzen. */
+  gust: number
   /** Kamera (z. B. damit Schlaf-Z zur Kamera schauen). */
   camera: Camera
   /** Vom Entwicklermenü festgesetzter Zustand (`undefined`/`'auto'` = automatisch). */

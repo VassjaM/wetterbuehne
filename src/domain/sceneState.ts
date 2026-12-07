@@ -5,6 +5,7 @@
 import { getPosition } from 'suncalc'
 import { luminance, mix } from './color'
 import { rainbowAmount, sunshineFromDni } from './rainbow'
+import { lerpAngle, windAngleFromDirection } from './wind'
 import { wmoEntry, type Liquid } from './wmo'
 
 /** Was die Szene vom Wetter wissen muss – bewusst schmal, damit Tests einfach bleiben. */
@@ -56,7 +57,7 @@ export interface SceneState {
   /** Sonnenstand (suncalc): Höhe und Azimut in Radiant */
   sunAltitude: number
   sunAzimuth: number
-  /** Windrichtung in Radiant (wohin der Wind weht, für Partikel/Bäume) */
+  /** Windrichtung in Radiant (wohin der Wind weht): Vektor (cos, 0, −sin), siehe `domain/wind.ts` */
   windAngle: number
   lightColor: string
   lightIntensity: number
@@ -168,7 +169,7 @@ export function getSceneState(input: SceneInput, date: Date): SceneState {
     twilight,
     sunAltitude,
     sunAzimuth,
-    windAngle: ((input.windDirection + 180) % 360) / DEG,
+    windAngle: windAngleFromDirection(input.windDirection),
     lightColor,
     lightIntensity,
     ambientColor,
@@ -204,6 +205,7 @@ export const COLOR_KEYS = ['lightColor', 'ambientColor', 'skyTop', 'skyBottom', 
 export function lerpSceneState(a: SceneState, b: SceneState, t: number): SceneState {
   const out = { ...b }
   for (const k of NUMERIC_KEYS) out[k] = a[k] + (b[k] - a[k]) * t
+  out.windAngle = lerpAngle(a.windAngle, b.windAngle, t) // kürzester Weg, nicht einmal ganz herum
   for (const k of COLOR_KEYS) out[k] = mix(a[k], b[k], t)
   out.textTone = t < 0.5 ? a.textTone : b.textTone
   return out
