@@ -3,9 +3,19 @@ import { useGLTF } from '@react-three/drei'
 import gsap from 'gsap'
 import { useEffect, useMemo, useRef } from 'react'
 import { Box3, BoxGeometry, Group, Mesh, MeshStandardMaterial, Vector2, Vector3, type Object3D } from 'three'
-import { ISLANDS, type IslandId } from '../domain/islands'
+import {
+  GAGS,
+  gagForPart,
+  hasGag,
+  ISLANDS,
+  smallGagsOf,
+  surprisesOf,
+  type GagId,
+  type IslandId,
+} from '../domain/islands'
 import paletteJson from '../domain/palette.json'
-import { createFx, gagFor, Particles, runGag, SURPRISES, type GagName, type GagParts } from './islandFx'
+import { createFx, Particles } from './islandFx'
+import { BEHAVIOUR, GAG_IMPL, type GagContext } from './islands'
 import { live, PREVIEW, SHOT } from './live'
 import { ps1 } from './ps1'
 
@@ -127,6 +137,10 @@ export function Island({ model: modelId }: { model: IslandId }) {
     return () => smoke.forEach((m) => c.remove(m))
   }, [parts.chimney, smoke])
 
+  // Dauer-Verhalten der Insel (z. B. die Kuh), aus dem Register – eins pro geladenem Modell.
+  const behaviour = useMemo(() => BEHAVIOUR[modelId]?.({ get: parts.get, particles }) ?? null, [modelId, parts, particles])
+  useEffect(() => () => behaviour?.dispose?.(), [behaviour])
+
   const seen = useRef({ tap: 0, surprise: 0 })
   const spinFactor = useRef(1)
   const ndc = useMemo(() => new Vector2(), [])
@@ -139,32 +153,56 @@ export function Island({ model: modelId }: { model: IslandId }) {
     const reduced = live.reduced
     const inp = live.input
 
-    // --- Antippen: Strahl in die Szene → welches Teil? → versteckte Animation
-    const ctx: GagParts | null =
-      bounce.current && spin.current
-        ? { get: parts.get, bounce: bounce.current, fx, particles, reduced }
-        : null
-    if (ctx && inp.tap.n !== seen.current.tap) {
+    // --- Antippen: Strahl in die Szene → welches Teil? → versteckte Animation (Register: domain/islands.ts)
+    const sp = spin.current
+    const bn = bounce.current
+    const makeCtx = (at: Vector3, part: string | null, forced: boolean): GagContext => {
+      const ctx: GagContext = {
+        get: parts.get,
+        bounce: bn!,
+        fx,
+        particles,
+        reduced,
+        at,
+        part,
+        forced,
+        behaviour,
+        state: s,
+        run: (g) => {
+          if (hasGag(modelId, g)) GAG_IMPL[g].run({ ...ctx, part: GAGS[g].parts[0] ?? null })
+        },
+      }
+      return ctx
+    }
+    if (sp && bn && inp.tap.n !== seen.current.tap) {
       seen.current.tap = inp.tap.n
       ndc.set((inp.tap.x / state.size.width) * 2 - 1, -(inp.tap.y / state.size.height) * 2 + 1)
       state.raycaster.setFromCamera(ndc, state.camera)
       const hit = state.raycaster.intersectObject(model, true).find((h) => isShown(h.object))
       if (hit) {
-        let gag = gagFor(hit.object, model)
+        let found = findGag(modelId, hit.object, model)
         // Wiese getroffen? Kleine Teile in der Nähe gewinnen – sonst sind sie auf dem Handy kaum zu treffen.
-        if (gag === 'Insel_Basis') gag = nearestSmallPart(hit.point, parts.get) ?? gag
-        if (gag) runGag(gag, spin.current!.worldToLocal(hit.point.clone()), ctx)
-        live.lastGag = gag ?? hit.object.name
+        if (found?.gag === 'Insel_Basis') found = nearestSmallPart(modelId, hit.point, parts.get) ?? found
+        const ctx = makeCtx(sp.worldToLocal(hit.point.clone()), found?.part ?? hit.object.name, false)
+        if (found) GAG_IMPL[found.gag].run(ctx)
+        behaviour?.onTap?.(found?.gag ?? null, ctx)
+        live.lastGag = found?.gag ?? hit.object.name
       }
     }
-    if (ctx && inp.surprise !== seen.current.surprise) {
+    if (sp && bn && inp.surprise !== seen.current.surprise) {
       seen.current.surprise = inp.surprise
-      const gag = inp.surpriseName ?? SURPRISES[Math.floor(Math.random() * SURPRISES.length)]!
-      const o = parts.get(gag)
-      const at = o
-        ? spin.current!.worldToLocal(o.getWorldPosition(new Vector3())).add(new Vector3(0, 0.3, 0))
-        : new Vector3()
-      runGag(gag, at, ctx)
+      const named = inp.surpriseName
+      inp.surpriseName = undefined // sonst bliebe ein einmal gewählter Gag für Enter & Co. hängen
+      const pool = surprisesOf(modelId, s.daylight < 0.3)
+      const gag: GagId | undefined =
+        named && hasGag(modelId, named) ? named : named ? undefined : pool[Math.floor(Math.random() * pool.length)]
+      if (gag) {
+        const part = GAGS[gag].parts.find((p) => parts.get(p)) ?? null
+        const o = part ? parts.get(part) : null
+        const at = o ? sp.worldToLocal(o.getWorldPosition(new Vector3())).add(new Vector3(0, 0.3, 0)) : new Vector3()
+        GAG_IMPL[gag].run(makeCtx(at, part, !!named))
+        live.lastGag = gag
+      }
     }
 
     // --- Drehen durch den Nutzer: erst Schwung, dann sanft (kritisch gedämpft) zurück auf 0
@@ -196,6 +234,9 @@ export function Island({ model: modelId }: { model: IslandId }) {
     // Windrichtung relativ zur gedrehten Insel
     const localWind = s.windAngle - islandRot
     const gust = 0.6 + 0.4 * Math.sin(t * 1.7) * Math.sin(t * 0.63)
+
+    // Dauer-Verhalten der Insel (Kuh grast, läuft, schläft …)
+    behaviour?.tick({ s, t, dt, reduced, localWind, camera: state.camera, forceState: inp.forceState })
 
     // Bäume: Neigung in Windrichtung + Wackeln (der große Baum ist schwer und neigt sich weniger)
     parts.trees.forEach((tree, i) => {
@@ -292,23 +333,37 @@ export function Island({ model: modelId }: { model: IslandId }) {
   )
 }
 
-const SMALL_PARTS: GagName[] = ['Steine', 'Kristall', 'Pfuetze', 'Fahne', 'Baum_2', 'Baum_3', 'Felsbrocken']
 const MAGNET = 0.28 // Welteinheiten (≈ 4–5 Modellpixel)
 const box = new Box3()
 
-/** Kleines Teil, dessen Hülle nahe am Trefferpunkt liegt (großzügige Trefferfläche für Finger). */
-function nearestSmallPart(point: Vector3, get: (n: string) => Object3D | null): GagName | null {
-  let best: GagName | null = null
-  let bestD = MAGNET
-  for (const name of SMALL_PARTS) {
-    const o = get(name)
-    if (!o || !isShown(o)) continue
-    const d = box.setFromObject(o).distanceToPoint(point)
-    if (d < bestD) {
-      bestD = d
-      best = name
-    }
+interface Found {
+  gag: GagId
+  part: string
+}
+
+/** Getroffenes Teil → zuständiger Gag dieser Insel (Unterteile zählen über ihre Eltern mit). */
+function findGag(id: IslandId, hit: Object3D, root: Object3D): Found | null {
+  for (let o: Object3D | null = hit; o && o !== root; o = o.parent) {
+    const gag = gagForPart(id, o.name)
+    if (gag) return { gag, part: o.name }
   }
+  return null
+}
+
+/** Kleines Teil, dessen Hülle nahe am Trefferpunkt liegt (großzügige Trefferfläche für Finger). */
+function nearestSmallPart(id: IslandId, point: Vector3, get: (n: string) => Object3D | null): Found | null {
+  let best: Found | null = null
+  let bestD = MAGNET
+  for (const gag of smallGagsOf(id))
+    for (const part of GAGS[gag].parts) {
+      const o = get(part)
+      if (!o || !isShown(o)) continue
+      const d = box.setFromObject(o).distanceToPoint(point)
+      if (d < bestD) {
+        bestD = d
+        best = { gag, part }
+      }
+    }
   return best
 }
 

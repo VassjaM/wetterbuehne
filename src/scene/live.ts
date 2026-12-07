@@ -1,5 +1,5 @@
 import type { SceneState } from '../domain/sceneState'
-import type { GagName } from './islandFx'
+import type { GagId } from '../domain/islands'
 
 /** Nur Entwicklung: ?shot macht Screenshots reproduzierbar (sofortige Übergänge, kein Pausieren). */
 export const SHOT = import.meta.env.DEV && typeof location !== 'undefined' && location.search.includes('shot')
@@ -25,8 +25,10 @@ export interface IslandInput {
   tap: { x: number; y: number; n: number }
   /** Tastatur: zufällige versteckte Animation auslösen (zählt hoch). */
   surprise: number
-  /** Optional: bestimmte Animation statt einer zufälligen (Testpult, Tests). */
-  surpriseName?: GagName
+  /** Optional: bestimmte Animation statt einer zufälligen (Entwicklermenü, Tests). Wird nach dem Auslösen gelöscht. */
+  surpriseName?: GagId
+  /** Entwicklermenü: Dauer-Zustand der Insel festsetzen (z. B. Kuh "schlafen"); undefined/'auto' = automatisch. */
+  forceState?: string
 }
 
 /**
