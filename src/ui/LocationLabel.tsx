@@ -1,12 +1,7 @@
+import { useT } from '../i18n/useT'
 import { useApp } from '../state/store'
 import { PinIcon } from './icons'
-
-const HINT: Record<string, string> = {
-  default: 'Standardstadt',
-  url: 'Aus Link',
-  search: 'Gesuchte Stadt',
-  geolocation: 'Dein Standort',
-}
+import { usePlaceLabel } from './placeLabel'
 
 /**
  * Ort klein und zentriert oben (wie ein Etikett), darunter der Hinweis zur Herkunft.
@@ -14,16 +9,18 @@ const HINT: Record<string, string> = {
  */
 export function LocationLabel() {
   const place = useApp((s) => s.place)
+  const { t } = useT()
+  const label = usePlaceLabel(place)
 
   return (
     <div className="location">
       {/* aria-live: Screenreader hören den Ortswechsel */}
       <h1 className="location__name" aria-live="polite">
-        {place.name}
+        {label.name}
       </h1>
       <div className="location__hint">
         {place.source === 'geolocation' && <PinIcon size={10} />}
-        <span>{HINT[place.source]}</span>
+        <span>{t.placeSource[place.source]}</span>
       </div>
     </div>
   )

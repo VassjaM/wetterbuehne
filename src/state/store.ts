@@ -1,5 +1,5 @@
 /**
- * Globaler Zustand der App (zustand): Ort, Einheit, offene Menüs, gewählte Insel, Suchverlauf, Hinweise.
+ * Globaler Zustand der App (zustand): Ort, Einheit, Sprache, offene Menüs, gewählte Insel, Suchverlauf, Hinweise.
  * Alles nur im Speicher – nichts wird im Browser gespeichert.
  */
 import { create } from 'zustand'
@@ -7,7 +7,14 @@ import type { Place, TemperatureUnit } from '../data/types'
 import { DEV_DEFAULTS, type DevControls } from '../domain/devScene'
 import { toIslandId, type IslandId } from '../domain/islands'
 import type { SceneState } from '../domain/sceneState'
-import { DEFAULT_PLACE, readPlaceFromUrl, readUnitFromUrl } from '../location/urlState'
+import type { Lang } from '../i18n'
+import {
+  browserLang,
+  DEFAULT_PLACE,
+  readLangFromUrl,
+  readPlaceFromUrl,
+  readUnitFromUrl,
+} from '../location/urlState'
 
 export type LocationStatus =
   | 'idle' // noch nichts geprüft
@@ -28,9 +35,15 @@ const prefersReducedMotion =
 
 const initialSearch = typeof window !== 'undefined' ? window.location.search : ''
 
+/** `?lang=` > Browsersprache > Deutsch. Screenshots (`?shot`, Headless-Chrome ist englisch) starten deutsch. */
+const initialLang: Lang =
+  readLangFromUrl(initialSearch) ?? (new URLSearchParams(initialSearch).has('shot') ? 'de' : browserLang())
+
 interface AppState {
   place: Place
   unit: TemperatureUnit
+  /** Sprache der Oberfläche – nur im Speicher und in der URL (`?lang=`). */
+  lang: Lang
   reducedMotion: boolean
   locationStatus: LocationStatus
   /** Zuletzt gesuchte Orte – nur im Speicher dieser Sitzung. */
@@ -50,6 +63,7 @@ interface AppState {
 
   setPlace: (p: Place) => void
   setUnit: (u: TemperatureUnit) => void
+  setLang: (l: Lang) => void
   setReducedMotion: (v: boolean) => void
   setLocationStatus: (s: LocationStatus) => void
   addRecent: (p: Place) => void
@@ -70,6 +84,7 @@ const samePlace = (a: Place, b: Place) => Math.abs(a.lat - b.lat) < 0.01 && Math
 export const useApp = create<AppState>((set) => ({
   place: readPlaceFromUrl(initialSearch) ?? DEFAULT_PLACE,
   unit: readUnitFromUrl(initialSearch),
+  lang: initialLang,
   reducedMotion: !!prefersReducedMotion,
   locationStatus: 'idle',
   recent: [],
@@ -83,6 +98,7 @@ export const useApp = create<AppState>((set) => ({
 
   setPlace: (place) => set({ place }),
   setUnit: (unit) => set({ unit }),
+  setLang: (lang) => set({ lang }),
   setReducedMotion: (reducedMotion) => set({ reducedMotion }),
   setLocationStatus: (locationStatus) => set({ locationStatus }),
   addRecent: (p) => set((s) => ({ recent: [p, ...s.recent.filter((r) => !samePlace(r, p))].slice(0, 5) })),

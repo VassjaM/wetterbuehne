@@ -1,17 +1,17 @@
 import { button, folder, Leva, useControls } from 'leva'
-import { useEffect } from 'react'
-import { DEV_RAINBOW, DEV_WEATHER_OPTIONS, devSceneState } from '../domain/devScene'
+import { useEffect, useMemo } from 'react'
+import { DEV_RAINBOW, DEV_WEATHER_CODES, devSceneState, devWeatherOptions } from '../domain/devScene'
 import { gagsOf, statesOf, type GagId } from '../domain/islands'
+import { useT } from '../i18n/useT'
 import { useApp } from '../state/store'
 import { live } from './live'
 
 /**
  * Testpult (nur `npm run dev`): jedes Wetter manuell durchspielen, ohne auf echtes Wetter zu warten.
  * Mit ?leva in der URL sofort aufgeklappt. Rechnet wie der Entwicklermodus (`devSceneState`).
+ * Beschriftungen folgen der gewählten Sprache; die Schlüssel (aktiv, wetter …) sind feste IDs.
+ * Beim Sprachwechsel baut Leva das Pult neu auf (Werte springen dabei auf den Start zurück).
  */
-const PRESETS: Record<string, number> = Object.fromEntries(
-  DEV_WEATHER_OPTIONS.map((o) => [o.code === DEV_RAINBOW ? o.label : `${o.code} – ${o.label}`, o.code]),
-)
 
 // Vorbelegung per URL, z. B. ?leva&wetter=63&uhr=22 oder ?wetter=regenbogen – praktisch für Screenshots.
 const Q = new URLSearchParams(location.search)
@@ -21,7 +21,7 @@ const qWetter =
 const qUhr = Q.has('uhr') ? Number(Q.get('uhr')) : null
 // z. B. ?wetter=regenbogen&uhr=13&regenvorbei=30 → Regen ist seit 30 min vorbei (Regenbogen-Nachlauf)
 const qRegenVorbei = Q.has('regenvorbei') ? Number(Q.get('regenvorbei')) : 0
-const KNOWN = new Set(DEV_WEATHER_OPTIONS.map((o) => o.code))
+const KNOWN = new Set(DEV_WEATHER_CODES)
 // z. B. ?insel=kuh&zustand=schlafen → Dauer-Zustand der Insel festsetzen (Werte: statesOf in domain/islands.ts)
 const qZustand = Q.get('zustand')
 if (qZustand) live.input.forceState = qZustand
@@ -35,44 +35,84 @@ export default function DevPanel() {
   const place = useApp((s) => s.place)
   const setOverride = useApp((s) => s.setSceneOverride)
   const island = useApp((s) => s.island)
+  const { t, lang } = useT()
+  const d = t.dev
 
-  const v = useControls({
-    Testpult: folder({
-      aktiv: qWetter !== null || qUhr !== null,
-      wetter: { options: PRESETS, value: qWetter !== null && KNOWN.has(qWetter) ? qWetter : 0 },
-      uhrzeit: { value: qUhr ?? 13, min: 0, max: 24, step: 0.25 },
-      manuell: false,
-      regen: { value: 0, min: 0, max: 1, render: (get) => get('Testpult.manuell') },
-      schnee: { value: 0, min: 0, max: 1, render: (get) => get('Testpult.manuell') },
-      wolken: { value: 0, min: 0, max: 1, render: (get) => get('Testpult.manuell') },
-      wind: { value: 0.2, min: 0, max: 1, render: (get) => get('Testpult.manuell') },
-      nebel: { value: 0, min: 0, max: 1, render: (get) => get('Testpult.manuell') },
-      gewitter: { value: 0, min: 0, max: 1, render: (get) => get('Testpult.manuell') },
-      sonne: { value: 1, min: 0, max: 1, render: (get) => get('Testpult.manuell') },
-      regenbogen: { value: 0, min: 0, max: 1, render: (get) => get('Testpult.manuell') },
-      regenVorbei: {
-        label: 'Regen vorbei (min)',
-        value: qRegenVorbei,
-        min: 0,
-        max: 60,
-        step: 5,
-        render: (get) => get('Testpult.wetter') === DEV_RAINBOW,
-      },
-      windrichtung: { value: 240, min: 0, max: 360, step: 5 },
-    }),
-  })
+  const presets = useMemo(
+    () =>
+      Object.fromEntries(
+        devWeatherOptions(t).map((o) => [
+          o.code === DEV_RAINBOW ? o.label : `${o.code} – ${o.label}`,
+          o.code,
+        ]),
+      ),
+    [t],
+  )
+
+  const [values] = useControls(() => {
+    // Ordnername = Pfadanfang für die render-Bedingungen
+    const manual = (get: (path: string) => unknown) => Boolean(get(`${d.testPanel}.manuell`))
+    const slider = (label: string, value: number) => ({ label, value, min: 0, max: 1, render: manual })
+    return {
+      [d.testPanel]: folder({
+        aktiv: { label: d.active, value: qWetter !== null || qUhr !== null },
+        wetter: {
+          label: d.weather,
+          options: presets,
+          value: qWetter !== null && KNOWN.has(qWetter) ? qWetter : 0,
+        },
+        uhrzeit: { label: d.time, value: qUhr ?? 13, min: 0, max: 24, step: 0.25 },
+        manuell: { label: d.manual, value: false },
+        regen: slider(d.values.rain, 0),
+        schnee: slider(d.values.snow, 0),
+        wolken: slider(d.values.clouds, 0),
+        wind: slider(d.values.wind, 0.2),
+        nebel: slider(d.values.fog, 0),
+        gewitter: slider(d.values.thunder, 0),
+        sonne: slider(d.values.sunshine, 1),
+        regenbogen: slider(d.values.rainbow, 0),
+        regenVorbei: {
+          label: `${d.rainAgo} (min)`,
+          value: qRegenVorbei,
+          min: 0,
+          max: 60,
+          step: 5,
+          render: (get) => get(`${d.testPanel}.wetter`) === DEV_RAINBOW,
+        },
+        windrichtung: { label: d.windDirection, value: 240, min: 0, max: 360, step: 5 },
+      }),
+    }
+  }, [lang])
+  // Ordner und Labels sind dynamisch – die Werte heißen trotzdem fest so:
+  const v = values as unknown as {
+    aktiv: boolean
+    wetter: number
+    uhrzeit: number
+    manuell: boolean
+    regen: number
+    schnee: number
+    wolken: number
+    wind: number
+    nebel: number
+    gewitter: number
+    sonne: number
+    regenbogen: number
+    regenVorbei: number
+    windrichtung: number
+  }
 
   // Insel-Animationen: je nach Insel andere Knöpfe (Register in domain/islands.ts)
   useControls(
-    'Insel',
+    d.island,
     () => {
-      const states = statesOf(island)
+      const states = statesOf(island, t)
       return {
-        Zufall: button(() => surprise()),
-        ...Object.fromEntries(gagsOf(island).map((g) => [g.label, button(() => surprise(g.id))])),
+        [d.random]: button(() => surprise()),
+        ...Object.fromEntries(gagsOf(island, t).map((g) => [g.label, button(() => surprise(g.id))])),
         ...(states.length
           ? {
               zustand: {
+                label: d.state,
                 options: Object.fromEntries(states.map((s) => [s.label, s.id])),
                 value: live.input.forceState ?? states[0]!.id,
                 onChange: (id: string) => void (live.input.forceState = id === 'auto' ? undefined : id),
@@ -81,7 +121,7 @@ export default function DevPanel() {
           : {}),
       }
     },
-    [island],
+    [island, lang],
   )
 
   useEffect(() => {
@@ -116,5 +156,5 @@ export default function DevPanel() {
   }, [JSON.stringify(v), place.lat, place.lon, setOverride])
 
   // Ohne ?leva bleibt das Pult unsichtbar (Steuerung per URL funktioniert trotzdem).
-  return <Leva hidden={!Q.has('leva')} titleBar={{ title: 'Testpult' }} />
+  return <Leva hidden={!Q.has('leva')} titleBar={{ title: d.testPanel }} />
 }

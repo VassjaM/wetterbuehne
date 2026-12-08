@@ -1,3 +1,4 @@
+import { useT } from '../i18n/useT'
 import { useApp } from '../state/store'
 import { IslandIcon } from './icons'
 import { useLocateVisible } from './LocatePill'
@@ -11,6 +12,7 @@ export function IslandPill() {
   const pickerOpen = useApp((s) => s.islandPickerOpen)
   const setPickerOpen = useApp((s) => s.setIslandPickerOpen)
   const wide = !useLocateVisible()
+  const { t } = useT()
   const hidden = searchOpen
 
   return (
@@ -25,7 +27,7 @@ export function IslandPill() {
       onClick={() => setPickerOpen(!pickerOpen)}
     >
       <IslandIcon size={16} />
-      {wide ? 'Insel auswählen' : 'Insel'}
+      {wide ? t.chooseIslandShort : t.island}
     </button>
   )
 }

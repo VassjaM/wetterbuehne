@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildForecastUrl, parseForecast, type RawForecast } from './openMeteo'
-import { parseSearch } from './geocoding'
+import { matchScore, mergeSearch, normalizeName, parseSearch, type SearchResult } from './geocoding'
 import { parseBigDataCloud, parseNominatim } from './reverseGeocode'
 
 const RAW: RawForecast = {
@@ -98,5 +98,60 @@ describe('geocoding', () => {
       name: 'Brühl',
       region: 'NRW',
     })
+  })
+})
+
+describe('Suche in mehreren Sprachen', () => {
+  const r = (id: number, name: string, population: number, region?: string): SearchResult => ({
+    id,
+    name,
+    region,
+    lat: 0,
+    lon: 0,
+    population,
+    source: 'search',
+  })
+
+  it('vergleicht ohne Akzente und Groß-/Kleinschreibung', () => {
+    expect(normalizeName(' Köln ')).toBe('koln')
+    expect(normalizeName('Кёльн')).toBe('кельн')
+    expect(matchScore('Milano', 'milano')).toBe(3)
+    expect(matchScore('Milano', 'Mil')).toBe(2)
+    expect(matchScore('Mailandhalli', 'land')).toBe(1)
+    expect(matchScore('Mailand', 'xyz')).toBe(0)
+  })
+
+  it('die getippte Sprache gewinnt: „Milano" in deutscher Anzeige findet Mailand vor Milano/Texas', () => {
+    const hits = mergeSearch(
+      {
+        de: [r(4711281, 'Milano', 400, 'Texas'), r(3173435, 'Mailand', 1_300_000, 'Lombardei')],
+        it: [r(3173435, 'Milano', 1_300_000, 'Lombardia')],
+      },
+      'Milano',
+      'de',
+    )
+    expect(hits[0]).toMatchObject({ id: 3173435, matchLang: 'it', matchName: 'Milano' })
+    // Name in der Anzeigesprache ist bekannt
+    expect(hits[0]!.names.de).toEqual({ name: 'Mailand', region: 'Lombardei' })
+    expect(hits[1]!.id).toBe(4711281)
+  })
+
+  it('„Cologne" findet Köln (englisch) vor kleinen Orten gleichen Namens', () => {
+    const hits = mergeSearch(
+      {
+        de: [r(3178287, 'Cologne', 1000)],
+        en: [r(2886242, 'Cologne', 1_000_000), r(3178287, 'Cologne', 1000)],
+        ru: [r(2886242, 'Кёльн', 1_000_000)],
+      },
+      'Cologne',
+      'ru',
+    )
+    expect(hits.map((h) => h.id)).toEqual([2886242, 3178287])
+    expect(hits[0]!.names.ru?.name).toBe('Кёльн')
+  })
+
+  it('bei Gleichstand zählt die Anzeigesprache', () => {
+    const hits = mergeSearch({ en: [r(1, 'Paris', 5)], fr: [r(1, 'Paris', 5)] }, 'Paris', 'fr')
+    expect(hits[0]!.matchLang).toBe('fr')
   })
 })

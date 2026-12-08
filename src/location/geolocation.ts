@@ -14,40 +14,22 @@ export async function queryGeoPermission(): Promise<PermissionStatusName> {
   }
 }
 
+/** Fehler beim Orten. Der Text für die Nutzer kommt aus `t.geoError[kind]` (src/i18n). */
 export class GeoError extends Error {
-  constructor(
-    public kind: 'denied' | 'unavailable' | 'timeout' | 'unsupported' | 'insecure',
-    message: string,
-  ) {
-    super(message)
-  }
-}
-
-export function geoErrorMessage(kind: GeoError['kind']): string {
-  switch (kind) {
-    case 'denied':
-      return 'Standortzugriff wurde abgelehnt. Du kannst jederzeit über die Suche eine Stadt wählen.'
-    case 'timeout':
-      return 'Dein Standort hat zu lange gebraucht. Versuch es nochmal oder nutze die Suche.'
-    case 'insecure':
-      return 'Standort geht nur über eine sichere Verbindung (HTTPS). Nutze die Suche.'
-    case 'unsupported':
-      return 'Dein Browser kann keinen Standort bestimmen. Nutze die Suche.'
-    default:
-      return 'Standort konnte nicht bestimmt werden. Nutze die Suche.'
+  constructor(public kind: 'denied' | 'unavailable' | 'timeout' | 'unsupported' | 'insecure') {
+    super(`Standort: ${kind}`)
   }
 }
 
 export function getPosition(timeoutMs = 8000): Promise<{ lat: number; lon: number }> {
   return new Promise((resolve, reject) => {
-    if (!window.isSecureContext) return reject(new GeoError('insecure', geoErrorMessage('insecure')))
-    if (!('geolocation' in navigator))
-      return reject(new GeoError('unsupported', geoErrorMessage('unsupported')))
+    if (!window.isSecureContext) return reject(new GeoError('insecure'))
+    if (!('geolocation' in navigator)) return reject(new GeoError('unsupported'))
     navigator.geolocation.getCurrentPosition(
       (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
       (err) => {
         const kind = err.code === 1 ? 'denied' : err.code === 3 ? 'timeout' : 'unavailable'
-        reject(new GeoError(kind, geoErrorMessage(kind)))
+        reject(new GeoError(kind))
       },
       { enableHighAccuracy: false, timeout: timeoutMs, maximumAge: 10 * 60 * 1000 },
     )

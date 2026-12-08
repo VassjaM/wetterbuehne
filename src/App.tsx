@@ -4,6 +4,7 @@
  */
 import { lazy, Suspense, useEffect } from 'react'
 import { useForecast } from './data/queries'
+import { useT } from './i18n/useT'
 import { useStartLocation } from './location/useStartLocation'
 import { useSceneTarget } from './scene/useSceneTarget'
 import { useApp } from './state/store'
@@ -19,6 +20,7 @@ import { Toast } from './ui/Toast'
 import { useThemeColor } from './ui/useThemeColor'
 import { BarTint } from './ui/BarTint'
 import { BigTemperature, WeatherList } from './ui/WeatherList'
+import { usePlaceLabel } from './ui/placeLabel'
 
 // 3D wird nachgeladen: Text steht sofort, die Insel blendet weich ein.
 const Stage = lazy(() => import('./scene/Stage'))
@@ -29,6 +31,8 @@ export function App() {
   const place = useApp((s) => s.place)
   const reduced = useApp((s) => s.reducedMotion)
   const island = useApp((s) => s.island)
+  const { lang } = useT()
+  const placeName = usePlaceLabel(place).name
   const { data, isFetching, isPlaceholderData, error, refetch } = useForecast(place)
   const target = useSceneTarget(data, place)
 
@@ -47,6 +51,11 @@ export function App() {
   useEffect(() => {
     document.documentElement.dataset.reducedMotion = String(reduced)
   }, [reduced])
+
+  // Sprache der Seite (Screenreader, Silbentrennung `hyphens: auto`)
+  useEffect(() => {
+    document.documentElement.lang = lang
+  }, [lang])
 
   // Die große Temperatur öffnet die Details; die Insel selbst ist zum Drehen und Entdecken da.
   const openDetails = () => useApp.getState().setDetailOpen(true)
@@ -71,7 +80,7 @@ export function App() {
         </header>
 
         <div className="island-zone" id="island-zone">
-          <IslandHit placeName={place.name} />
+          <IslandHit placeName={placeName} />
         </div>
 
         <div className="temp-zone">

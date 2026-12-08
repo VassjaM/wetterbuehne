@@ -1,5 +1,9 @@
-/** Anzeige-Helfer: Temperatur-Einheiten, Uhrzeiten, Himmelsrichtungen, Wind-/UV-Wörter, Niederschlag. */
+/**
+ * Anzeige-Helfer: Temperatur-Einheiten, Uhrzeiten, Himmelsrichtungen, Wind-/UV-Wörter, Niederschlag.
+ * Sprache über `locale` (Intl) bzw. `m` (Texte aus src/i18n) – Standard ist Deutsch.
+ */
 import type { HourlyPoint, TemperatureUnit } from '../data/types'
+import { de, type Messages } from '../i18n/de'
 
 export function toUnit(celsius: number, unit: TemperatureUnit): number {
   return unit === 'f' ? (celsius * 9) / 5 + 32 : celsius
@@ -11,45 +15,51 @@ export function roundTemp(celsius: number, unit: TemperatureUnit): number {
   return r === 0 ? 0 : r
 }
 
-/** Uhrzeit in der Zeitzone des Ortes, z. B. „07:42". */
-export function formatClock(date: Date, timeZone: string): string {
-  return new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit', timeZone }).format(date)
+/** Uhrzeit in der Zeitzone des Ortes, z. B. „07:42" (immer 24 h – hält die Reihen schmal und einheitlich). */
+export function formatClock(date: Date, timeZone: string, locale = 'de-DE'): string {
+  return new Intl.DateTimeFormat(locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone,
+  }).format(date)
 }
 
-/** Nur die Stunde, z. B. „14 Uhr". */
-export function formatHour(date: Date, timeZone: string): string {
-  const h = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', hourCycle: 'h23', timeZone }).format(date)
-  return `${h} Uhr`
+/** Nur die Stunde als Zahl, z. B. „14" (ohne „Uhr"). */
+export function formatHour(date: Date, timeZone: string, locale = 'de-DE'): string {
+  // Nur der Zahlenteil: Intl hängt je nach Sprache „Uhr", „h" o. Ä. an
+  const parts = new Intl.DateTimeFormat(locale, {
+    hour: '2-digit',
+    hourCycle: 'h23',
+    timeZone,
+  }).formatToParts(date)
+  return parts.find((p) => p.type === 'hour')?.value ?? ''
 }
 
-const COMPASS = ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'] as const
+/** Zahl mit höchstens `digits` Nachkommastellen im Format der Sprache (Komma/Punkt). */
+export function formatNumber(n: number, digits: number, locale = 'de-DE'): string {
+  return n.toLocaleString(locale, { maximumFractionDigits: digits })
+}
 
-/** Windrichtung in Grad (woher der Wind kommt) → Himmelsrichtung. */
-export function compass(deg: number): (typeof COMPASS)[number] {
+/** Windrichtung in Grad (woher der Wind kommt) → Himmelsrichtung in der Sprache `m`. */
+export function compass(deg: number, m: Messages = de): string {
   const i = Math.round((((deg % 360) + 360) % 360) / 45) % 8
-  return COMPASS[i]!
+  return m.compass[i] ?? ''
 }
 
 /** Beaufort-artige Worte für die Windstärke in km/h. */
-export function windWord(kmh: number): string {
-  if (kmh < 2) return 'Windstill'
-  if (kmh < 12) return 'Leichte Brise'
-  if (kmh < 29) return 'Mäßiger Wind'
-  if (kmh < 50) return 'Frischer Wind'
-  if (kmh < 75) return 'Stürmisch'
-  return 'Sturm'
+export function windWord(kmh: number, m: Messages = de): string {
+  const i = kmh < 2 ? 0 : kmh < 12 ? 1 : kmh < 29 ? 2 : kmh < 50 ? 3 : kmh < 75 ? 4 : 5
+  return m.windWords[i] ?? ''
 }
 
-export function uvWord(uv: number): string {
-  if (uv < 3) return 'niedrig'
-  if (uv < 6) return 'mäßig'
-  if (uv < 8) return 'hoch'
-  if (uv < 11) return 'sehr hoch'
-  return 'extrem'
+export function uvWord(uv: number, m: Messages = de): string {
+  const i = uv < 3 ? 0 : uv < 6 ? 1 : uv < 8 ? 2 : uv < 11 ? 3 : 4
+  return m.uvWords[i] ?? ''
 }
 
-export function formatMm(mm: number): string {
-  return `${mm.toLocaleString('de-DE', { maximumFractionDigits: 1 })} mm`
+export function formatMm(mm: number, locale = 'de-DE'): string {
+  return `${formatNumber(mm, 1, locale)} mm`
 }
 
 /** Die nächsten `count` Stunden ab der aktuellen (angefangenen) Stunde. */

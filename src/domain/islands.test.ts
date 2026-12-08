@@ -1,3 +1,5 @@
+import { de } from '../i18n/de'
+import { en } from '../i18n/en'
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_ISLAND,
@@ -19,10 +21,10 @@ describe('Inseln', () => {
     expect(ids).toContain(DEFAULT_ISLAND)
   })
 
-  it('jede Insel hat einen deutschen Namen und eine kurze Beschreibung', () => {
+  it('jede Insel hat einen deutschen Namen und eine kurze Beschreibung (i18n/de.ts)', () => {
     for (const i of ISLANDS) {
-      expect(i.name.length).toBeGreaterThan(2)
-      expect(i.note.length).toBeGreaterThan(5)
+      expect(de.islands[i.id].name.length).toBeGreaterThan(2)
+      expect(de.islands[i.id].note.length).toBeGreaterThan(5)
     }
   })
 
@@ -77,6 +79,7 @@ describe('Insel-Register (Gags)', () => {
     expect(gagsOf('palme').find((g) => g.id === 'Baum_1')?.label).toBe('Große Palme')
     expect(gagsOf('insel').find((g) => g.id === 'Baum_1')?.label).toBe('Großer Baum')
     expect(gagsOf('kuh').map((g) => g.id)).toEqual(ISLANDS.find((i) => i.id === 'kuh')!.gags)
+    expect(gagsOf('palme', en).find((g) => g.id === 'Baum_1')?.label).toBe('Big palm')
   })
 
   it('kleine Teile und Zustände', () => {
@@ -85,5 +88,7 @@ describe('Insel-Register (Gags)', () => {
     expect(smallGagsOf('kuh')).toContain('Schirm')
     expect(statesOf('insel')).toEqual([])
     expect(statesOf('kuh')[0]?.id).toBe('auto')
+    expect(statesOf('kuh')[0]?.label).toBe('Automatisch')
+    expect(statesOf('kuh', en).map((s) => s.label)).toContain('Sleeping')
   })
 })

@@ -1,8 +1,9 @@
 import { useCallback, useEffect } from 'react'
 import { reverseGeocode } from '../data/reverseGeocode'
 import { useApp } from '../state/store'
-import { GeoError, geoErrorMessage, getPosition, queryGeoPermission } from './geolocation'
-import { DEFAULT_PLACE, readPlaceFromUrl, writeUrl } from './urlState'
+import { messagesFor } from '../i18n'
+import { GeoError, getPosition, queryGeoPermission } from './geolocation'
+import { browserLang, DEFAULT_PLACE, readLangFromUrl, readPlaceFromUrl, writeUrl } from './urlState'
 
 /** Holt den Standort, löst ihn in einen Stadtnamen auf und wechselt dorthin. */
 export function useLocateMe() {
@@ -11,14 +12,15 @@ export function useLocateMe() {
     setLocationStatus('locating')
     try {
       const { lat, lon } = await getPosition()
-      const name = await reverseGeocode(lat, lon).catch(() => null)
-      setPlace({ name: name?.name ?? 'Mein Standort', region: name?.region, lat, lon, source: 'geolocation' })
+      const name = await reverseGeocode(lat, lon, useApp.getState().lang).catch(() => null)
+      // Ohne Namen zeigt die UI „Mein Standort" in der gewählten Sprache (placeLabel)
+      setPlace({ name: name?.name ?? '', region: name?.region, lat, lon, source: 'geolocation' })
       setLocationStatus('located')
-      writeUrl(useApp.getState().place, useApp.getState().unit, 'replace')
+      writeUrl(useApp.getState(), 'replace')
     } catch (e) {
       const kind = e instanceof GeoError ? e.kind : 'unavailable'
       setLocationStatus(kind === 'denied' ? 'denied' : kind === 'unsupported' ? 'unsupported' : 'error')
-      showToast(e instanceof GeoError ? e.message : geoErrorMessage('unavailable'))
+      showToast(messagesFor(useApp.getState().lang).geoError[kind])
     }
   }, [])
 }
@@ -50,10 +52,11 @@ export function useStartLocation() {
       })
     }
 
-    // Zurück/Vor im Browser: Ort aus der URL übernehmen.
+    // Zurück/Vor im Browser: Ort und Sprache aus der URL übernehmen.
     const onPop = () => {
       const p = readPlaceFromUrl(window.location.search)
       useApp.getState().setPlace(p ?? DEFAULT_PLACE)
+      useApp.getState().setLang(readLangFromUrl(window.location.search) ?? browserLang())
     }
     window.addEventListener('popstate', onPop)
     return () => {

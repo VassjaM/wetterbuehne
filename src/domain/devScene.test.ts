@@ -3,7 +3,7 @@ import {
   dateAtHour,
   DEV_DEFAULTS,
   DEV_RAINBOW,
-  DEV_WEATHER_OPTIONS,
+  devWeatherOptions,
   devSceneState,
   formatDevHour,
   nextDevHour,
@@ -24,11 +24,14 @@ const NIGHT = localHour('2026-06-21T23:00:00Z')
 
 describe('devScene', () => {
   it('listet alle WMO-Codes sortiert mit Text, dazu die Wetterlage Regenbogen', () => {
-    expect(DEV_WEATHER_OPTIONS).toHaveLength(Object.keys(WMO).length + 1)
-    expect(DEV_WEATHER_OPTIONS[0]).toEqual({ code: 0, label: 'Klarer Himmel' })
-    const codes = DEV_WEATHER_OPTIONS.map((o) => o.code).filter((c) => c !== DEV_RAINBOW)
+    expect(devWeatherOptions()).toHaveLength(Object.keys(WMO).length + 1)
+    expect(devWeatherOptions()[0]).toEqual({ code: 0, label: 'Klarer Himmel' })
+    expect(devWeatherOptions().at(-1)?.label).toBe('Regenbogen (Sonne + Regen)')
+    const codes = devWeatherOptions()
+      .map((o) => o.code)
+      .filter((c) => c !== DEV_RAINBOW)
     expect([...codes].sort((a, b) => a - b)).toEqual(codes)
-    expect(DEV_WEATHER_OPTIONS.at(-1)?.code).toBe(DEV_RAINBOW)
+    expect(devWeatherOptions().at(-1)?.code).toBe(DEV_RAINBOW)
   })
 
   it('Wetterlage Regenbogen: abends kräftig, mittags im Sommer (> 42°) und nachts keiner', () => {
@@ -48,7 +51,9 @@ describe('devScene', () => {
     expect(at(30).rainbow).toBeGreaterThan(0)
     expect(at(50).rainbow).toBe(0)
     // Bei anderen Wetterlagen wirkt der (dort ausgeblendete) Regler nicht
-    expect(devSceneState({ ...DEV_DEFAULTS, code: 81, hour: EVENING, rainAgo: 10 }, KOELN, BASE).rain).toBeGreaterThan(0)
+    expect(
+      devSceneState({ ...DEV_DEFAULTS, code: 81, hour: EVENING, rainAgo: 10 }, KOELN, BASE).rain,
+    ).toBeGreaterThan(0)
   })
 
   it('formatiert Uhrzeiten', () => {
@@ -117,8 +122,11 @@ describe('devScene', () => {
 
   it('manuell: Nebel dreht den Regenbogen herunter, dichter Nebel blendet ihn aus', () => {
     const at = (fog: number) =>
-      devSceneState({ ...DEV_DEFAULTS, code: DEV_RAINBOW, hour: EVENING, manual: true, rainbow: 0.8, fog }, KOELN, BASE)
-        .rainbow
+      devSceneState(
+        { ...DEV_DEFAULTS, code: DEV_RAINBOW, hour: EVENING, manual: true, rainbow: 0.8, fog },
+        KOELN,
+        BASE,
+      ).rainbow
     expect(at(0)).toBe(0.8)
     expect(at(0.4)).toBeGreaterThan(0)
     expect(at(0.4)).toBeLessThan(0.8)

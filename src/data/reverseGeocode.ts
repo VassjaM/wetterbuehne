@@ -32,10 +32,12 @@ const isAbort = (e: unknown) => e instanceof DOMException && e.name === 'AbortEr
 export async function reverseGeocode(
   lat: number,
   lon: number,
+  /** Sprache der Ortsnamen (ISO-639-1) */
+  lang = 'de',
   signal?: AbortSignal,
 ): Promise<ReverseResult | null> {
   try {
-    const p = new URLSearchParams({ latitude: String(lat), longitude: String(lon), localityLanguage: 'de' })
+    const p = new URLSearchParams({ latitude: String(lat), longitude: String(lon), localityLanguage: lang })
     const res = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?${p.toString()}`, {
       signal,
     })
@@ -48,7 +50,7 @@ export async function reverseGeocode(
   }
   try {
     const p = new URLSearchParams({ lat: String(lat), lon: String(lon), format: 'jsonv2', zoom: '10' })
-    p.set('accept-language', 'de')
+    p.set('accept-language', lang)
     const res = await fetch(`https://nominatim.openstreetmap.org/reverse?${p.toString()}`, { signal })
     if (res.ok) return parseNominatim(await res.json())
   } catch (e) {

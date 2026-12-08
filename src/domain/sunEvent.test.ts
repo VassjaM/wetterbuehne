@@ -8,19 +8,19 @@ const tomorrow = { sunrise: d('2026-12-05T07:21:00Z') }
 describe('nextSunEvent', () => {
   it('vor Sonnenaufgang: Aufgang heute', () => {
     expect(nextSunEvent(d('2026-12-04T05:00:00Z'), today, tomorrow)).toEqual({
-      kind: 'Aufgang',
+      kind: 'rise',
       time: today.sunrise,
     })
   })
   it('tagsüber: Untergang heute', () => {
     expect(nextSunEvent(d('2026-12-04T12:00:00Z'), today, tomorrow)).toEqual({
-      kind: 'Untergang',
+      kind: 'set',
       time: today.sunset,
     })
   })
   it('nach Sonnenuntergang: Aufgang morgen', () => {
     expect(nextSunEvent(d('2026-12-04T20:00:00Z'), today, tomorrow)).toEqual({
-      kind: 'Aufgang',
+      kind: 'rise',
       time: tomorrow.sunrise,
     })
   })

@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect } from 'react'
+import { useT } from '../i18n/useT'
 import { useApp } from '../state/store'
 import { CloseIcon } from './icons'
 
@@ -7,6 +8,7 @@ import { CloseIcon } from './icons'
 export function Toast() {
   const toast = useApp((s) => s.toast)
   const hide = useApp((s) => s.hideToast)
+  const { t } = useT()
 
   useEffect(() => {
     if (!toast) return
@@ -27,7 +29,7 @@ export function Toast() {
             transition={{ duration: 0.32, ease: [0.32, 0.72, 0, 1] }}
           >
             <p>{toast.text}</p>
-            <button type="button" onClick={hide} aria-label="Hinweis schließen">
+            <button type="button" onClick={hide} aria-label={t.closeHint}>
               <CloseIcon size={12} />
             </button>
           </motion.div>

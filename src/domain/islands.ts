@@ -5,13 +5,13 @@
  * `id` = Dateiname des Modells (`public/models/<id>.glb`, erzeugt von tools/build-placeholders.mjs) und der
  * 2D-Vorschau (`public/islands/<id>.png`, erzeugt von tools/island-previews.mjs).
  *
- * Neue Insel: Modell in `MODELS` (Generator), Eintrag in `ISLANDS`, neue Gags in `GAGS` + Umsetzung in
+ * Neue Insel: Modell in `MODELS` (Generator), Eintrag in `ISLANDS`, Texte in `src/i18n/*.ts`, neue Gags in `GAGS` + Umsetzung in
  * `src/scene/islands/index.ts` (TypeScript meldet fehlende Umsetzungen).
  */
 
+import { de, type Messages } from '../i18n/de'
+
 export interface GagSpec {
-  /** Kurzer deutscher Name für die Entwicklerwerkzeuge. */
-  readonly label: string
   /** Modellteile, deren Antippen den Gag auslöst (Unterteile zählen über ihre Eltern mit). */
   readonly parts: readonly string[]
   /**
@@ -42,34 +42,32 @@ const COW_BODY = [
 /** Alle Gags aller Inseln. Der Schlüssel ist die Gag-ID (meist der Name des Hauptteils). */
 export const GAGS = {
   // --- gemeinsam (Wiesen- und Palmeninsel)
-  Baum_1: { label: 'Großer Baum', parts: ['Baum_1', 'Vogel'], surprise: true },
-  Baum_2: { label: 'Baum 2', parts: ['Baum_2'], small: true },
-  Baum_3: { label: 'Baum 3', parts: ['Baum_3'], small: true },
-  Haus: { label: 'Haus', parts: ['Haus', 'Tuer', 'Fenster', 'Schornstein'], surprise: true },
-  Fahne: { label: 'Fahne', parts: ['Fahne', 'Fahne_Tuch'], surprise: true, small: true },
-  Pfuetze: { label: 'Pfütze', parts: ['Pfuetze'], surprise: true, small: true },
-  Steine: { label: 'Steine + Frosch', parts: ['Steine', 'Frosch'], surprise: true, small: true },
-  Kristall: { label: 'Kristall', parts: ['Kristall'], surprise: true, small: true },
-  Ranken: { label: 'Ranken', parts: ['Ranken'], surprise: true },
-  Felsbrocken: { label: 'Felsbrocken', parts: ['Felsbrocken'], surprise: true, small: true },
-  Insel_Basis: { label: 'Insel', parts: ['Insel_Basis', 'Schneedecke'] },
+  Baum_1: { parts: ['Baum_1', 'Vogel'], surprise: true },
+  Baum_2: { parts: ['Baum_2'], small: true },
+  Baum_3: { parts: ['Baum_3'], small: true },
+  Haus: { parts: ['Haus', 'Tuer', 'Fenster', 'Schornstein'], surprise: true },
+  Fahne: { parts: ['Fahne', 'Fahne_Tuch'], surprise: true, small: true },
+  Pfuetze: { parts: ['Pfuetze'], surprise: true, small: true },
+  Steine: { parts: ['Steine', 'Frosch'], surprise: true, small: true },
+  Kristall: { parts: ['Kristall'], surprise: true, small: true },
+  Ranken: { parts: ['Ranken'], surprise: true },
+  Felsbrocken: { parts: ['Felsbrocken'], surprise: true, small: true },
+  Insel_Basis: { parts: ['Insel_Basis', 'Schneedecke'] },
   // --- Kuhinsel
-  Kuh_Muh: { label: 'Muh', parts: COW_BODY, surprise: true },
+  Kuh_Muh: { parts: COW_BODY, surprise: true },
   Kuh_Propeller: {
-    label: 'Propeller-Schwanz',
     parts: ['Kuh_Schwanz', 'Kuh_Quaste', 'Kuh_Euter'],
     surprise: true,
   },
-  Kuh_Mondsprung: { label: 'Mondsprung (3× Kuh)', parts: [], surprise: true },
+  Kuh_Mondsprung: { parts: [], surprise: true },
   Gras: {
-    label: 'Gras fressen',
     parts: ['Gras', 'Gras_1', 'Gras_2', 'Gras_3', 'Gras_4', 'Gras_5', 'Gras_6'],
     small: true,
   },
-  Schirm: { label: 'Schirm', parts: ['Schirm', 'Schirm_Stock', 'Schirm_Dach'], surprise: true, small: true },
-  Busch: { label: 'Busch', parts: ['Busch_1', 'Busch_2', 'Busch_3', 'Busch_4'], small: true },
+  Schirm: { parts: ['Schirm', 'Schirm_Stock', 'Schirm_Dach'], surprise: true, small: true },
+  Busch: { parts: ['Busch_1', 'Busch_2', 'Busch_3', 'Busch_4'], small: true },
   // Kein Überraschungs-Gag: kommt nur nachts – 3× auf den Felsbrocken oder ab und zu von selbst (scene/islands/cow.ts)
-  UFO: { label: 'UFO (nachts 3× Felsbrocken)', parts: ['UFO', 'UFO_Strahl'] },
+  UFO: { parts: ['UFO', 'UFO_Strahl'] },
 } as const satisfies Record<string, GagSpec>
 
 export type GagId = keyof typeof GAGS
@@ -79,23 +77,21 @@ export interface StateInfo {
   readonly label: string
 }
 
+/**
+ * Eine Insel. Namen, Kurzbeschreibung, Gag- und Zustandsnamen stehen je Sprache in `src/i18n/<sprache>.ts`
+ * (`islands`, `gags`, `gagsByIsland`, `islandStates`).
+ */
 export interface IslandDef {
   readonly id: string
-  readonly name: string
-  readonly note: string
   /** Gags dieser Insel – Reihenfolge = Reihenfolge der Knöpfe im Entwicklermenü. */
   readonly gags: readonly GagId[]
-  /** Abweichende Knopf-Beschriftungen auf dieser Insel. */
-  readonly labels?: Partial<Record<GagId, string>>
-  /** Dauer-Zustände (Zustandsautomat der Insel), im Entwicklermenü festsetzbar. Erster Eintrag = automatisch. */
-  readonly states?: readonly StateInfo[]
+  /** Dauer-Zustände (IDs des Zustandsautomaten), im Entwicklermenü festsetzbar. Erster Eintrag = automatisch. */
+  readonly states?: readonly string[]
 }
 
 export const ISLANDS = [
   {
     id: 'insel',
-    name: 'Wieseninsel',
-    note: 'Großer Baum, kleines Haus, Fahne',
     gags: [
       'Baum_1',
       'Baum_2',
@@ -112,15 +108,10 @@ export const ISLANDS = [
   },
   {
     id: 'palme',
-    name: 'Palmeninsel',
-    note: 'Sandstrand, rosa Haus, zwei Palmen',
     gags: ['Baum_1', 'Baum_2', 'Baum_3', 'Haus', 'Fahne', 'Pfuetze', 'Steine', 'Felsbrocken', 'Insel_Basis'],
-    labels: { Baum_1: 'Große Palme', Baum_2: 'Kleine Palme', Baum_3: 'Busch' },
   },
   {
     id: 'kuh',
-    name: 'Kuhinsel',
-    note: 'Saftige Weide, eine Kuh, ein Schirm',
     gags: [
       'Kuh_Muh',
       'Kuh_Propeller',
@@ -133,15 +124,7 @@ export const ISLANDS = [
       'Felsbrocken',
       'Insel_Basis',
     ],
-    states: [
-      { id: 'auto', label: 'Automatisch' },
-      { id: 'grasen', label: 'Grasen' },
-      { id: 'laufen', label: 'Laufen' },
-      { id: 'wiederkaeuen', label: 'Wiederkäuen' },
-      { id: 'liegen', label: 'Liegen' },
-      { id: 'schlafen', label: 'Schlafen' },
-      { id: 'frieren', label: 'Frieren' },
-    ],
+    states: ['auto', 'grasen', 'laufen', 'wiederkaeuen', 'liegen', 'schlafen', 'frieren'],
   },
 ] as const satisfies readonly IslandDef[]
 
@@ -163,10 +146,10 @@ export interface GagEntry {
   label: string
 }
 
-/** Gags einer Insel mit Beschriftung (für die Entwicklerwerkzeuge). */
-export function gagsOf(id: IslandId): GagEntry[] {
-  const def = islandDef(id)
-  return def.gags.map((g) => ({ id: g, label: def.labels?.[g] ?? GAGS[g].label }))
+/** Gags einer Insel mit Beschriftung in der Sprache `m` (für die Entwicklerwerkzeuge). */
+export function gagsOf(id: IslandId, m: Messages = de): GagEntry[] {
+  const own = (m.gagsByIsland as Partial<Record<IslandId, Partial<Record<GagId, string>>>>)[id]
+  return islandDef(id).gags.map((g) => ({ id: g, label: own?.[g] ?? m.gags[g] }))
 }
 
 export function hasGag(id: IslandId, gag: GagId): boolean {
@@ -192,7 +175,8 @@ export function smallGagsOf(id: IslandId): GagId[] {
   return islandDef(id).gags.filter((g) => (GAGS[g] as GagSpec).small)
 }
 
-/** Dauer-Zustände der Insel (leer = kein Zustandsautomat). */
-export function statesOf(id: IslandId): readonly StateInfo[] {
-  return islandDef(id).states ?? []
+/** Dauer-Zustände der Insel mit Beschriftung in der Sprache `m` (leer = kein Zustandsautomat). */
+export function statesOf(id: IslandId, m: Messages = de): readonly StateInfo[] {
+  const labels = m.islandStates as Record<string, string | undefined>
+  return (islandDef(id).states ?? []).map((s) => ({ id: s, label: labels[s] ?? s }))
 }

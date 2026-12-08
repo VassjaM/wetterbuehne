@@ -1,6 +1,7 @@
 import { fogFade, rainNearby } from './rainbow'
 import { getSceneState, type SceneState } from './sceneState'
 import { describeWeather, WMO } from './wmo'
+import { de, type Messages } from '../i18n/de'
 
 /**
  * Entwicklermodus (Einstellungen): simuliertes Wetter + Uhrzeit → Szenenzustand.
@@ -48,7 +49,16 @@ export const DEV_DEFAULTS: DevControls = {
   timelapse: false,
 }
 
-export const MANUAL_KEYS = ['rain', 'snow', 'clouds', 'wind', 'fog', 'thunder', 'sunshine', 'rainbow'] as const
+export const MANUAL_KEYS = [
+  'rain',
+  'snow',
+  'clouds',
+  'wind',
+  'fog',
+  'thunder',
+  'sunshine',
+  'rainbow',
+] as const
 export type ManualKey = (typeof MANUAL_KEYS)[number]
 
 /**
@@ -60,14 +70,21 @@ const RAINBOW_BASE_CODE = 80
 /** Wettercode, wenn der Regen vorbei ist: teils bewölkt, Sonne kommt heraus. */
 const AFTER_RAIN_CODE = 2
 
-/** Alle bekannten WMO-Codes mit deutschem Text, aufsteigend; am Ende die Test-Wetterlage „Regenbogen". */
-export const DEV_WEATHER_OPTIONS: { code: number; label: string }[] = [
+/** Alle wählbaren Wetterlagen: bekannte WMO-Codes aufsteigend, am Ende die Test-Wetterlage „Regenbogen". */
+export const DEV_WEATHER_CODES: number[] = [
   ...Object.keys(WMO)
     .map(Number)
-    .sort((a, b) => a - b)
-    .map((code) => ({ code, label: describeWeather(code) })),
-  { code: DEV_RAINBOW, label: 'Regenbogen (Sonne + Regen)' },
+    .sort((a, b) => a - b),
+  DEV_RAINBOW,
 ]
+
+/** Die Wetterlagen mit Text in der Sprache `m` (Standard Deutsch). */
+export function devWeatherOptions(m: Messages = de): { code: number; label: string }[] {
+  return DEV_WEATHER_CODES.map((code) => ({
+    code,
+    label: code === DEV_RAINBOW ? m.dev.rainbowOption : describeWeather(code, true, m),
+  }))
+}
 
 /** 13.25 → „13:15", 24 → „24:00". */
 export function formatDevHour(hour: number): string {
