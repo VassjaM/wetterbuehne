@@ -35,14 +35,14 @@ const prefersReducedMotion =
 
 const initialSearch = typeof window !== 'undefined' ? window.location.search : ''
 
-/** `?sprache=` > Browsersprache > Deutsch. Screenshots (`?shot`, Headless-Chrome ist englisch) starten deutsch. */
+/** `?lang=` > Browsersprache > Deutsch. Screenshots (`?shot`, Headless-Chrome ist englisch) starten deutsch. */
 const initialLang: Lang =
   readLangFromUrl(initialSearch) ?? (new URLSearchParams(initialSearch).has('shot') ? 'de' : browserLang())
 
 interface AppState {
   place: Place
   unit: TemperatureUnit
-  /** Sprache der Oberfläche – nur im Speicher und in der URL (`?sprache=`). */
+  /** Sprache der Oberfläche – nur im Speicher und in der URL (`?lang=`). */
   lang: Lang
   reducedMotion: boolean
   locationStatus: LocationStatus

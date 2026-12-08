@@ -1,9 +1,19 @@
 /**
- * Ort, Einheit und Sprache in der URL (?ort=…&lat=…&lon=…&einheit=f&sprache=en): lesen beim Start, schreiben bei
+ * Ort, Einheit und Sprache in der URL (?place=…&lat=…&lon=…&id=…&unit=f&lang=en): lesen beim Start, schreiben bei
  * Änderungen. So lässt sich ein Ort als Link teilen – ohne jede Speicherung im Browser.
  */
 import type { Place, TemperatureUnit } from '../data/types'
 import { DEFAULT_LANG, detectLang, toLang, type Lang } from '../i18n'
+
+/**
+ * URL-Parameter sind englisch. Ältere Links nutzten deutsche Namen (`ort`, `einheit`, `sprache`) – die werden weiter
+ * gelesen, aber nicht mehr geschrieben.
+ */
+const LEGACY = { place: 'ort', unit: 'einheit', lang: 'sprache' } as const
+
+function param(p: URLSearchParams, key: keyof typeof LEGACY): string | null {
+  return p.get(key) ?? p.get(LEGACY[key])
+}
 
 export const DEFAULT_PLACE: Place = {
   name: 'Köln',
@@ -13,14 +23,14 @@ export const DEFAULT_PLACE: Place = {
   source: 'default',
 }
 
-/** Liest `?ort=…&lat=…&lon=…&id=…` – nur gültig, wenn Koordinaten plausibel sind (`id` optional). */
+/** Liest `?place=…&lat=…&lon=…&id=…` – nur gültig, wenn Koordinaten plausibel sind (`id` optional). */
 export function readPlaceFromUrl(search: string): Place | null {
   const p = new URLSearchParams(search)
   const lat = Number(p.get('lat'))
   const lon = Number(p.get('lon'))
   if (!p.has('lat') || !p.has('lon') || !Number.isFinite(lat) || !Number.isFinite(lon)) return null
   if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return null
-  const name = p.get('ort')?.trim() || `${lat.toFixed(2)}, ${lon.toFixed(2)}`
+  const name = param(p, 'place')?.trim() || `${lat.toFixed(2)}, ${lon.toFixed(2)}`
   const id = Number(p.get('id'))
   return {
     name,
@@ -33,15 +43,15 @@ export function readPlaceFromUrl(search: string): Place | null {
 }
 
 export function readUnitFromUrl(search: string): TemperatureUnit {
-  return new URLSearchParams(search).get('einheit') === 'f' ? 'f' : 'c'
+  return param(new URLSearchParams(search), 'unit') === 'f' ? 'f' : 'c'
 }
 
-/** `?sprache=xx` – null, wenn nicht gesetzt oder unbekannt. */
+/** `?lang=xx` – null, wenn nicht gesetzt oder unbekannt. */
 export function readLangFromUrl(search: string): Lang | null {
-  return toLang(new URLSearchParams(search).get('sprache'))
+  return toLang(param(new URLSearchParams(search), 'lang'))
 }
 
-/** Sprache, mit der die App ohne `?sprache=` startet (Browsersprache, sonst Deutsch). */
+/** Sprache, mit der die App ohne `?lang=` startet (Browsersprache, sonst Deutsch). */
 export function browserLang(): Lang {
   return typeof navigator === 'undefined'
     ? DEFAULT_LANG
@@ -61,15 +71,15 @@ export function buildSearch(
 ): string {
   const p = new URLSearchParams()
   if (place.source === 'search' || place.source === 'url') {
-    p.set('ort', place.name)
+    p.set('place', place.name)
     if (place.region) p.set('region', place.region)
     p.set('lat', place.lat.toFixed(4))
     p.set('lon', place.lon.toFixed(4))
     // GeoNames-ID: damit zeigt ein geteilter Link den Ortsnamen in der Sprache des Empfängers
     if (place.id !== undefined) p.set('id', String(place.id))
   }
-  if (unit === 'f') p.set('einheit', 'f')
-  if (lang !== startLang) p.set('sprache', lang)
+  if (unit === 'f') p.set('unit', 'f')
+  if (lang !== startLang) p.set('lang', lang)
   const s = p.toString()
   return s ? `?${s}` : ''
 }

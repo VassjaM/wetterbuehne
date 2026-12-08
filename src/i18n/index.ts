@@ -49,7 +49,7 @@ function def(lang: Lang): LanguageDef {
 export const messagesFor = (lang: Lang): Messages => def(lang).messages
 export const localeFor = (lang: Lang): string => def(lang).locale
 
-/** Gültige Sprach-ID oder null (z. B. aus `?sprache=`). Groß-/Kleinschreibung und Region egal: „EN-us" → en. */
+/** Gültige Sprach-ID oder null (z. B. aus `?lang=`). Groß-/Kleinschreibung und Region egal: „EN-us" → en. */
 export function toLang(raw: string | null | undefined): Lang | null {
   const base = raw?.trim().toLowerCase().split(/[-_]/)[0]
   return LANGUAGES.find((l) => l.id === base)?.id ?? null
