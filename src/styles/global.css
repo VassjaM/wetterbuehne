@@ -370,11 +370,13 @@ button {
   --pill-w: 112px;
   --pill-w-wide: 176px;
   --row-shift: 94px;
+  /* Abstand der Knopfreihe zum unteren Rand (über der Safe Area); mobil kleiner, siehe Mobil-Block */
+  --dock-gap: 18px;
 }
 .bottom-pill {
   position: fixed;
   z-index: 20;
-  bottom: calc(var(--safe-bottom) + 18px + 8px);
+  bottom: calc(var(--safe-bottom) + var(--dock-gap) + 8px);
   justify-content: center;
   width: var(--pill-w);
   min-height: 44px;
@@ -699,7 +701,7 @@ button {
     grid-template-rows: auto minmax(100px, 1fr) auto auto;
   }
   .weather {
-    padding-bottom: calc(var(--safe-bottom) + 86px);
+    padding-bottom: calc(var(--safe-bottom) + var(--dock-gap) + 68px);
   }
 }
 
@@ -708,7 +710,7 @@ button {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: calc(var(--safe-bottom) + 18px);
+  bottom: calc(var(--safe-bottom) + var(--dock-gap));
   /* Randabstand der aufgeklappten Suche: wächst mit der Bildschirmbreite, plus Safe-Area (Notch quer) */
   padding-inline: calc(var(--safe-left) + clamp(20px, 6vw, 32px))
     calc(var(--safe-right) + clamp(20px, 6vw, 32px));
@@ -720,9 +722,9 @@ button {
   transition: transform 0.25s var(--ease-out);
 }
 /* Bildschirmtastatur offen (--kb aus useKeyboardInset): knapp über die Tastatur heben. Der Abstand zur
-   Home-Leiste (safe-bottom + 18px) entfällt dann – deshalb wird er hier wieder abgezogen. Nur transform (GPU). */
+   Home-Leiste (safe-bottom + --dock-gap) entfällt dann – deshalb wird er hier wieder abgezogen. Nur transform (GPU). */
 .search-dock[data-kb] {
-  transform: translateY(calc(var(--safe-bottom) + 18px - 10px - var(--kb)));
+  transform: translateY(calc(var(--safe-bottom) + var(--dock-gap) - 10px - var(--kb)));
 }
 .search-dock[data-kb] .search-panel {
   /* Ganz in den sichtbaren Bereich über der Tastatur passen; die Ergebnisliste scrollt dann. */
@@ -1238,7 +1240,7 @@ button {
   position: fixed;
   z-index: 40;
   left: 50%;
-  bottom: calc(var(--safe-bottom) + 96px);
+  bottom: calc(var(--safe-bottom) + var(--dock-gap) + 78px);
   width: min(440px, calc(100vw - 2 * var(--gutter)));
   translate: -50% 0;
   display: flex;
@@ -1273,6 +1275,10 @@ button {
 
 /* ---------- Mobil-Startseite „gestrafft": kleinere Temperatur, dichtere Infos → mehr Platz für die Insel ---------- */
 @media not all and (min-width: 900px) and (min-aspect-ratio: 1/1) {
+  /* Knopfreihe näher an den Rand: die Safari-Leiste darunter schafft schon Abstand, die Insel gewinnt Höhe */
+  :root {
+    --dock-gap: 8px;
+  }
   .app {
     --fs-temp: clamp(4.5rem, min(32vw, 14dvh), 12rem);
   }
@@ -1308,7 +1314,7 @@ button {
     display: none;
   }
   .weather {
-    padding-bottom: calc(var(--safe-bottom) + 90px);
+    padding-bottom: calc(var(--safe-bottom) + var(--dock-gap) + 72px);
   }
 }
 
@@ -1318,7 +1324,7 @@ button {
   z-index: 30;
   left: 0;
   right: 0;
-  bottom: calc(var(--safe-bottom) + 18px + 60px + 14px);
+  bottom: calc(var(--safe-bottom) + var(--dock-gap) + 60px + 14px);
   width: min(340px, calc(100vw - 2 * var(--gutter)));
   margin-inline: auto;
   padding: 16px 12px 12px;
