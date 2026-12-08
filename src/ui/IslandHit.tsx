@@ -1,4 +1,5 @@
 import { useRef, type KeyboardEvent, type PointerEvent } from 'react'
+import { useT } from '../i18n/useT'
 import { live } from '../scene/live'
 
 const YAW_PER_PX = 0.011
@@ -28,6 +29,7 @@ interface Drag {
  * Tastatur: Pfeiltasten drehen, Enter/Leertaste = Überraschung.
  */
 export function IslandHit({ placeName }: { placeName: string }) {
+  const { t } = useT()
   const drag = useRef<Drag | null>(null)
   const inp = live.input
 
@@ -126,7 +128,7 @@ export function IslandHit({ placeName }: { placeName: string }) {
     <button
       type="button"
       className="island-hit"
-      aria-label={`Wetterinsel für ${placeName}. Ziehen oder Pfeiltasten zum Drehen, antippen oder Enter für Überraschungen.`}
+      aria-label={t.islandAria(placeName)}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}

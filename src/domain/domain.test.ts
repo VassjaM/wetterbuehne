@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { describeWeather, wmoEntry, WMO } from './wmo'
-import { compass, formatClock, nextHours, roundTemp, windWord } from './format'
+import { compass, formatClock, formatHour, nextHours, roundTemp, windWord } from './format'
 import { getSceneState, lerpSceneState, type SceneInput } from './sceneState'
 import { mix } from './color'
 
@@ -23,7 +23,8 @@ const MIDNIGHT = new Date('2026-12-20T23:00:00Z')
 describe('wmo', () => {
   it('hat für jeden Code einen deutschen Text', () => {
     for (const [code, e] of Object.entries(WMO)) {
-      expect(e.text.length, `Code ${code}`).toBeGreaterThan(2)
+      expect(describeWeather(Number(code)), `Code ${code}`).not.toBe('Wetter unbekannt')
+      expect(e.scene.clouds).toBeGreaterThanOrEqual(0)
     }
   })
   it('unterscheidet Tag und Nacht', () => {
@@ -32,7 +33,8 @@ describe('wmo', () => {
     expect(describeWeather(63, false)).toBe('Regen')
   })
   it('liefert für unbekannte Codes einen Ersatz', () => {
-    expect(wmoEntry(1234).text).toBe('Wetter unbekannt')
+    expect(describeWeather(1234)).toBe('Wetter unbekannt')
+    expect(wmoEntry(1234).scene.clouds).toBeGreaterThan(0)
   })
 })
 
@@ -149,14 +151,18 @@ describe('getSceneState', () => {
     })
     it('Landregen ohne Direktstrahlung → keiner, mit Lücke → ja', () => {
       expect(getSceneState({ ...base, weatherCode: 63, cloudCover: 100, dni: 0 }, EVENING).rainbow).toBe(0)
-      expect(getSceneState({ ...base, weatherCode: 63, cloudCover: 90, dni: 300 }, EVENING).rainbow).toBeGreaterThan(0.6)
+      expect(
+        getSceneState({ ...base, weatherCode: 63, cloudCover: 90, dni: 300 }, EVENING).rainbow,
+      ).toBeGreaterThan(0.6)
     })
     it('Niesel blass, Schnee/Nebel/trocken nie', () => {
       const drizzle = getSceneState({ ...base, weatherCode: 53, cloudCover: 60, dni: 300 }, EVENING).rainbow
       expect(drizzle).toBeGreaterThan(0.3)
       expect(drizzle).toBeLessThan(0.6)
       for (const code of [0, 2, 45, 71, 73, 85]) {
-        expect(getSceneState({ ...base, weatherCode: code, dni: 300 }, EVENING).rainbow, `Code ${code}`).toBe(0)
+        expect(getSceneState({ ...base, weatherCode: code, dni: 300 }, EVENING).rainbow, `Code ${code}`).toBe(
+          0,
+        )
       }
     })
     it('nach dem Regen: Nachlauf über rainNearby', () => {
@@ -203,5 +209,13 @@ describe('getSceneState', () => {
 describe('color', () => {
   it('mischt Farben', () => {
     expect(mix('#000000', '#ffffff', 0.5)).toBe('#808080')
+  })
+})
+
+describe('formatHour', () => {
+  it('liefert nur die Stundenzahl, in jeder Sprache', () => {
+    const d = new Date('2026-06-21T09:00:00Z')
+    for (const loc of ['de-DE', 'fr-FR', 'en-GB', 'ru-RU', 'pl-PL'])
+      expect(formatHour(d, 'Europe/Berlin', loc)).toBe('11')
   })
 })

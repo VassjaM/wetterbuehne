@@ -1,7 +1,11 @@
 import { AnimatePresence, motion, type PanInfo } from 'motion/react'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { usePlaceSearch } from '../data/queries'
+import { normalizeName } from '../data/geocoding'
+import { useQueryClient } from '@tanstack/react-query'
+import { cachedPlaceNames, usePlaceSearch } from '../data/queries'
 import type { Place } from '../data/types'
+import { LANGUAGES } from '../i18n'
+import { useT } from '../i18n/useT'
 import { useLocateMe } from '../location/useStartLocation'
 import { writeUrl } from '../location/urlState'
 import { useApp } from '../state/store'
@@ -9,8 +13,26 @@ import { CloseIcon, PinIcon, SearchIcon } from './icons'
 import { useDialog } from './useDialog'
 import { useKeyboardInset } from './useKeyboardInset'
 import { useLocateVisible } from './LocatePill'
+import { usePlaceLabel } from './placeLabel'
 
-type Option = { key: string; kind: 'locate' } | { key: string; kind: 'place'; place: Place }
+/** `alt`: Name in der getippten Sprache, wenn er vom angezeigten abweicht (z. B. „Милан" ← „Milano"). */
+/** Alle Sprachen der App – die Suche fragt in jeder, damit man auch in einer anderen als der Anzeigesprache tippen kann. */
+const SEARCH_LANGS = LANGUAGES.map((l) => l.id)
+
+/** Ort in der Anzeigesprache; weicht der getippte Name ab, steht er klein davor in der Regionszeile. */
+function PlaceOption({ place, alt }: { place: Place; alt?: string }) {
+  const { name, region } = usePlaceLabel(place)
+  const typed = alt && normalizeName(alt) !== normalizeName(name) ? alt : undefined
+  const sub = [typed, region].filter(Boolean).join(' · ')
+  return (
+    <span>
+      <span className="search-option__name">{name}</span>
+      {sub && <span className="search-option__region">{sub}</span>}
+    </span>
+  )
+}
+
+type Option = { key: string; kind: 'locate' } | { key: string; kind: 'place'; place: Place; alt?: string }
 
 const FAB = 60
 /** Ohne Standort-Pille rückt die Knopfreihe so weit nach links (muss zu --row-shift in global.css passen). */
@@ -48,6 +70,7 @@ export function SearchMorph() {
   const setOpen = useApp((s) => s.setSearchOpen)
   const reduced = useApp((s) => s.reducedMotion)
   const locateVisible = useLocateVisible()
+  const { t } = useT()
   const close = useCallback(() => setOpen(false), [setOpen])
   const ref = useRef<HTMLDivElement>(null)
   const dockRef = useRef<HTMLDivElement>(null)
@@ -94,7 +117,7 @@ export function SearchMorph() {
           data-open={open}
           role={open ? 'dialog' : undefined}
           aria-modal={open ? true : undefined}
-          aria-label={open ? 'Ort suchen' : undefined}
+          aria-label={open ? t.searchPlace : undefined}
           initial={false}
           animate={{
             // geschlossen: Platz für [Standort] [Suche] [Insel] bzw. [Suche] [Insel auswählen]; offen: mittig
@@ -119,7 +142,7 @@ export function SearchMorph() {
             <motion.button
               type="button"
               className="search-fab"
-              aria-label="Ort suchen"
+              aria-label={t.searchPlace}
               aria-haspopup="dialog"
               onClick={() => setOpen(true)}
               initial={{ opacity: 0 }}
@@ -155,15 +178,35 @@ function SearchPanel({
   const status = useApp((s) => s.locationStatus)
   const place = useApp((s) => s.place)
   const locate = useLocateMe()
-  const { data, isFetching, isError } = usePlaceSearch(query)
+  const { t, lang } = useT()
+  const client = useQueryClient()
+  const { hits, isFetching, isError } = usePlaceSearch(query, lang, SEARCH_LANGS)
   useDialog(containerRef, shown, onClose)
 
   const searching = query.trim().length >= 2
-  const places: Place[] = searching ? (data ?? []) : recent
+  // Treffer in der Anzeigesprache; fehlt der Name dort noch, steht der getippte da (PlaceOption lädt nach)
+  const found = (hits ?? []).map((h) => {
+    const shown = h.names[lang] ?? h.names[h.matchLang]
+    const place: Place = {
+      id: h.id,
+      name: shown?.name ?? h.matchName,
+      region: shown?.region,
+      lat: h.lat,
+      lon: h.lon,
+      source: 'search',
+    }
+    return { place, alt: h.matchName }
+  })
+  const places = searching ? found : recent.map((place) => ({ place, alt: undefined }))
   const canLocate = status !== 'unsupported' && place.source !== 'geolocation'
   const options: Option[] = [
     ...(canLocate && !searching ? [{ key: 'locate', kind: 'locate' as const }] : []),
-    ...places.map((p) => ({ key: `${p.lat},${p.lon}`, kind: 'place' as const, place: p })),
+    ...places.map(({ place: p, alt }) => ({
+      key: `${p.lat},${p.lon}`,
+      kind: 'place' as const,
+      place: p,
+      alt,
+    })),
   ]
 
   const choose = (o: Option | undefined) => {
@@ -172,10 +215,12 @@ function SearchPanel({
     if (o.kind === 'locate') {
       void locate()
     } else {
-      const p: Place = { ...o.place, source: 'search' }
+      // Name in der Anzeigesprache (hat PlaceOption meist schon geladen) – so steht er auch in der URL
+      const shown = o.place.id !== undefined ? cachedPlaceNames(client, o.place.id, lang) : undefined
+      const p: Place = { ...o.place, ...shown, source: 'search' }
       s.setPlace(p)
       s.addRecent(p)
-      writeUrl(p, s.unit, 'push')
+      writeUrl({ ...s, place: p }, 'push')
     }
     onClose()
   }
@@ -213,13 +258,13 @@ function SearchPanel({
       <ul
         id={listId}
         role="listbox"
-        aria-label="Suchergebnisse"
+        aria-label={t.searchResults}
         className="search-results"
         onPointerDownCapture={(e) => e.stopPropagation()}
       >
         {!searching && recent.length > 0 && (
           <li role="presentation" className="label search-results__label">
-            Zuletzt gesucht
+            {t.recentSearches}
           </li>
         )}
         {options.map((o, i) => (
@@ -237,29 +282,26 @@ function SearchPanel({
             {o.kind === 'locate' ? (
               <>
                 <PinIcon size={16} />
-                <span className="search-option__name">Meinen Standort verwenden</span>
+                <span className="search-option__name">{t.useMyLocation}</span>
               </>
             ) : (
-              <span>
-                <span className="search-option__name">{o.place.name}</span>
-                {o.place.region && <span className="search-option__region">{o.place.region}</span>}
-              </span>
+              <PlaceOption place={o.place} alt={o.alt} />
             )}
           </li>
         ))}
-        {searching && !isFetching && !isError && data?.length === 0 && (
+        {searching && !isFetching && !isError && hits?.length === 0 && (
           <li role="presentation" className="search-empty">
-            Keine Orte für „{query.trim()}" gefunden.
+            {t.noPlacesFound(query.trim())}
           </li>
         )}
         {isError && (
           <li role="presentation" className="search-empty">
-            Suche gerade nicht erreichbar. Bitte später erneut versuchen.
+            {t.searchUnavailable}
           </li>
         )}
         {!searching && recent.length === 0 && (
           <li role="presentation" className="search-empty">
-            Tippe einen Stadtnamen ein – z. B. Hamburg, Wien oder Lissabon.
+            {t.searchHint}
           </li>
         )}
       </ul>
@@ -274,7 +316,7 @@ function SearchPanel({
           enterKeyHint="search"
           autoComplete="off"
           spellCheck={false}
-          placeholder="Stadt suchen …"
+          placeholder={t.searchPlaceholder}
           role="combobox"
           aria-expanded={options.length > 0}
           aria-controls={listId}
@@ -291,7 +333,7 @@ function SearchPanel({
         <button
           type="button"
           className="round-button round-button--small"
-          aria-label="Suche schließen"
+          aria-label={t.closeSearch}
           onClick={onClose}
         >
           <CloseIcon size={14} />

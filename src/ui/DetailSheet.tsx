@@ -5,8 +5,20 @@
 import { AnimatePresence, motion, useDragControls, type PanInfo } from 'motion/react'
 import { useCallback, useRef } from 'react'
 import type { Forecast } from '../data/types'
-import { compass, formatClock, formatMm, nextHours, roundTemp, uvWord, windWord } from '../domain/format'
+import {
+  compass,
+  formatClock,
+  formatMm,
+  formatNumber,
+  nextHours,
+  roundTemp,
+  uvWord,
+  windWord,
+} from '../domain/format'
 import { describeWeather } from '../domain/wmo'
+import type { Messages } from '../i18n'
+import { useT } from '../i18n/useT'
+import { usePlaceLabel } from './placeLabel'
 import { useApp } from '../state/store'
 import { ArrowIcon, CloseIcon } from './icons'
 import { useDialog } from './useDialog'
@@ -51,6 +63,8 @@ function SheetBody({ forecast, onClose }: { forecast: Forecast; onClose: () => v
   const reduced = useApp((s) => s.reducedMotion)
   const desktop = useMediaQuery(DESKTOP_QUERY)
   const drag = useDragControls()
+  const { t, locale } = useT()
+  const placeName = usePlaceLabel(place).name
   useDialog(ref, true, onClose)
 
   const c = forecast.current
@@ -62,31 +76,30 @@ function SheetBody({ forecast, onClose }: { forecast: Forecast; onClose: () => v
   const maxQ = Math.max(0.5, ...quarter.map((q) => q.precipitation))
   const anyRain = quarter.some((q) => q.precipitation > 0)
   const uv = today?.uvIndexMax ?? 0
-  const nowcast = nowcastFor(forecast)
+  const nowcast = nowcastFor(forecast, t, locale)
+  const clock = (d: Date) => formatClock(d, tz, locale)
+  const mm = (v: number) => formatMm(v, locale)
 
   const onDragEnd = (_: unknown, info: PanInfo) => {
     if (info.offset.y > 100 || info.velocity.y > 600) onClose()
   }
 
   const rows: [string, string][] = [
-    ['Gefühlt', `${roundTemp(c.apparentTemperature, unit)} °${unit.toUpperCase()}`],
+    [t.feelsLike, `${roundTemp(c.apparentTemperature, unit)} °${unit.toUpperCase()}`],
     [
-      'Höchst / Tiefst',
+      t.highLow,
       today ? `${roundTemp(today.temperatureMax, unit)}° / ${roundTemp(today.temperatureMin, unit)}°` : '–',
     ],
-    [
-      'Niederschlag',
-      `${formatMm(today?.precipitationSum ?? 0)} · ${today?.precipitationProbabilityMax ?? 0} %`,
-    ],
-    ['Regen nächste Std.', `${nextHour?.precipitationProbability ?? 0} %`],
-    ['Wind', `${Math.round(c.windSpeed)} km/h ${compass(c.windDirection)}`],
-    ['Böen', `${Math.round(c.windGusts)} km/h`],
-    ['Bewölkung', `${Math.round(c.cloudCover)} %`],
-    ['Luftfeuchte', `${Math.round(c.humidity)} %`],
-    ['UV-Index', `${uv.toLocaleString('de-DE', { maximumFractionDigits: 1 })} · ${uvWord(uv)}`],
-    ['Niederschlag jetzt', formatMm(c.precipitation)],
-    ['Sonnenaufgang', today ? formatClock(today.sunrise, tz) : '–'],
-    ['Sonnenuntergang', today ? formatClock(today.sunset, tz) : '–'],
+    [t.precipitation, `${mm(today?.precipitationSum ?? 0)} · ${today?.precipitationProbabilityMax ?? 0} %`],
+    [t.rainNextHour, `${nextHour?.precipitationProbability ?? 0} %`],
+    [t.wind, `${Math.round(c.windSpeed)} km/h ${compass(c.windDirection, t)}`],
+    [t.gusts, `${Math.round(c.windGusts)} km/h`],
+    [t.cloudCover, `${Math.round(c.cloudCover)} %`],
+    [t.humidity, `${Math.round(c.humidity)} %`],
+    [t.uvIndex, `${formatNumber(uv, 1, locale)} · ${uvWord(uv, t)}`],
+    [t.precipNow, mm(c.precipitation)],
+    [t.sunrise, today ? clock(today.sunrise) : '–'],
+    [t.sunset, today ? clock(today.sunset) : '–'],
   ]
 
   return (
@@ -130,35 +143,35 @@ function SheetBody({ forecast, onClose }: { forecast: Forecast; onClose: () => v
         <div className="sheet__grip" aria-hidden="true" />
         <div className="sheet__head">
           <div>
-            <p className="label">{place.name}</p>
+            <p className="label">{placeName}</p>
             <h2 id="detail-title" className="sheet__title">
-              {describeWeather(c.weatherCode, c.isDay)}
+              {describeWeather(c.weatherCode, c.isDay, t)}
             </h2>
-            <p className="sheet__sub">Stand {formatClock(c.time, tz)} Uhr</p>
+            <p className="sheet__sub">{t.asOf(clock(c.time))}</p>
           </div>
-          <button type="button" className="round-button" onClick={onClose} aria-label="Details schließen">
+          <button type="button" className="round-button" onClick={onClose} aria-label={t.closeDetails}>
             <CloseIcon size={14} />
           </button>
         </div>
       </div>
 
-      <HourList forecast={forecast} count={12} label="Nächste 12 Stunden" heading="h3" />
+      <HourList forecast={forecast} count={12} label={t.next12h} heading="h3" />
       <DayList forecast={forecast} heading="h3" />
 
       <div className="card wind-card">
         <div>
-          <h3 className="label">Wind</h3>
+          <h3 className="label">{t.wind}</h3>
           <p className="wind-card__value">
             {Math.round(c.windSpeed)}
             <small> km/h</small>
           </p>
           <p className="wind-card__note">
-            {windWord(c.windSpeed)} · Böen {Math.round(c.windGusts)} km/h
+            {windWord(c.windSpeed, t)} · {t.gusts} {Math.round(c.windGusts)} km/h
           </p>
         </div>
-        <div className="compass" aria-label={`Wind aus ${compass(c.windDirection)}`} role="img">
+        <div className="compass" aria-label={t.windFrom(compass(c.windDirection, t))} role="img">
           <span className="compass__n" aria-hidden="true">
-            N
+            {t.compass[0]}
           </span>
           {/* Pfeil zeigt, wohin der Wind weht (Gegenrichtung zur Herkunft) */}
           <span
@@ -173,11 +186,11 @@ function SheetBody({ forecast, onClose }: { forecast: Forecast; onClose: () => v
 
       {quarter.length > 0 && (
         <div className="card">
-          <h3 className="label">Regen · nächste 4 Stunden</h3>
+          <h3 className="label">{t.rainNext4h}</h3>
           {nowcast && <p className="card__text card__text--strong">{nowcast.text}</p>}
           {anyRain ? (
             <>
-              <div className="rainbars" role="img" aria-label={rainSummary(quarter, tz)}>
+              <div className="rainbars" role="img" aria-label={rainSummary(quarter, clock, mm, t)}>
                 {quarter.map((q) => (
                   <span
                     key={q.time.getTime()}
@@ -187,17 +200,17 @@ function SheetBody({ forecast, onClose }: { forecast: Forecast; onClose: () => v
                 ))}
               </div>
               <div className="rainbars-axis" aria-hidden="true">
-                <span>{formatClock(quarter[0]!.time, tz)}</span>
-                <span>{formatClock(quarter[quarter.length - 1]!.time, tz)}</span>
+                <span>{clock(quarter[0]!.time)}</span>
+                <span>{clock(quarter[quarter.length - 1]!.time)}</span>
               </div>
             </>
           ) : (
-            <p className="card__text">Kein Regen in Sicht – in 15-Minuten-Schritten geprüft.</p>
+            <p className="card__text">{t.noRainInSight}</p>
           )}
         </div>
       )}
 
-      <h3 className="label sheet__section">Heute im Detail</h3>
+      <h3 className="label sheet__section">{t.todayDetail}</h3>
       <dl className="leaders">
         {rows.map(([k, v]) => (
           <div className="leader" key={k}>
@@ -208,7 +221,7 @@ function SheetBody({ forecast, onClose }: { forecast: Forecast; onClose: () => v
       </dl>
 
       <p className="attribution">
-        Wetterdaten:{' '}
+        {t.weatherData}:{' '}
         <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">
           Open-Meteo.com
         </a>{' '}
@@ -218,10 +231,13 @@ function SheetBody({ forecast, onClose }: { forecast: Forecast; onClose: () => v
   )
 }
 
-function rainSummary(q: { time: Date; precipitation: number }[], tz: string) {
+function rainSummary(
+  q: { time: Date; precipitation: number }[],
+  clock: (d: Date) => string,
+  mm: (v: number) => string,
+  t: Messages,
+) {
   const first = q.find((x) => x.precipitation > 0)
   const total = q.reduce((a, b) => a + b.precipitation, 0)
-  return first
-    ? `Regen ab etwa ${formatClock(first.time, tz)} Uhr, zusammen ${formatMm(total)}`
-    : 'Kein Regen erwartet'
+  return first ? t.rainSummary(clock(first.time), mm(total)) : t.noRainExpected
 }

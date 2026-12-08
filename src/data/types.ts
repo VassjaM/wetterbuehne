@@ -5,6 +5,8 @@ export interface Place {
   region?: string
   lat: number
   lon: number
+  /** GeoNames-ID (Open-Meteo-Geocoding) – damit lässt sich der Name in jeder Sprache nachladen. */
+  id?: number
   /** Woher der Ort kommt – für den Hinweis unter dem Stadtnamen. */
   source: 'default' | 'url' | 'search' | 'geolocation'
 }

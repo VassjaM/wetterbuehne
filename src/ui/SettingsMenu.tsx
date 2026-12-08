@@ -1,9 +1,11 @@
 /**
- * Zahnrad-Knopf oben rechts und das Einstellungsmenü: Einheit °C/°F, Animationen reduzieren, Entwicklermodus,
+ * Zahnrad-Knopf oben rechts und das Einstellungsmenü: Einheit °C/°F, Sprache, Animationen reduzieren, Entwicklermodus,
  * Quellenangaben.
  */
 import { AnimatePresence, motion } from 'motion/react'
 import { useCallback, useRef } from 'react'
+import { LANGUAGES, toLang } from '../i18n'
+import { useT } from '../i18n/useT'
 import { writeUrl } from '../location/urlState'
 import { useApp } from '../state/store'
 import { DevDriver, DevSettings } from './DevSettings'
@@ -15,13 +17,14 @@ const MENU_IN = { duration: 0.32, ease: MENU_EASE }
 const MENU_OUT = { duration: 0.18, ease: MENU_EASE }
 
 export function SettingsButton() {
+  const { t } = useT()
   const open = useApp((s) => s.settingsOpen)
   const setOpen = useApp((s) => s.setSettingsOpen)
   return (
     <button
       type="button"
       className="round-button"
-      aria-label="Einstellungen"
+      aria-label={t.settings}
       aria-haspopup="dialog"
       aria-expanded={open}
       onClick={() => setOpen(!open)}
@@ -64,12 +67,21 @@ function Panel({ onClose }: { onClose: () => void }) {
   const unit = useApp((s) => s.unit)
   const reduced = useApp((s) => s.reducedMotion)
   const devMode = useApp((s) => s.devMode)
+  const { t, lang } = useT()
   useDialog(ref, true, onClose)
 
   const setUnit = (u: 'c' | 'f') => {
     const s = useApp.getState()
     s.setUnit(u)
-    writeUrl(s.place, u, 'replace')
+    writeUrl({ ...s, unit: u }, 'replace')
+  }
+
+  const setLang = (raw: string) => {
+    const l = toLang(raw)
+    if (!l) return
+    const s = useApp.getState()
+    s.setLang(l)
+    writeUrl({ ...s, lang: l }, 'replace')
   }
 
   return (
@@ -88,9 +100,9 @@ function Panel({ onClose }: { onClose: () => void }) {
           : { opacity: 0, scale: 0.94, y: -6, transition: MENU_OUT }
       }
     >
-      <h2 id="settings-title">Einstellungen</h2>
+      <h2 id="settings-title">{t.settings}</h2>
       <div className="setting">
-        <span id="unit-label">Einheit</span>
+        <span id="unit-label">{t.unit}</span>
         <div className="segmented" role="group" aria-labelledby="unit-label">
           <button type="button" aria-pressed={unit === 'c'} onClick={() => setUnit('c')}>
             °C
@@ -101,7 +113,19 @@ function Panel({ onClose }: { onClose: () => void }) {
         </div>
       </div>
       <div className="setting">
-        <span id="motion-label">Animationen reduzieren</span>
+        <label htmlFor="lang-select">{t.language}</label>
+        <span className="select">
+          <select id="lang-select" value={lang} onChange={(e) => setLang(e.target.value)}>
+            {LANGUAGES.map((l) => (
+              <option key={l.id} value={l.id} lang={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+        </span>
+      </div>
+      <div className="setting">
+        <span id="motion-label">{t.reduceMotion}</span>
         <button
           type="button"
           role="switch"
@@ -112,7 +136,7 @@ function Panel({ onClose }: { onClose: () => void }) {
         />
       </div>
       <div className="setting">
-        <span id="dev-label">Entwicklermodus</span>
+        <span id="dev-label">{t.devMode}</span>
         <button
           type="button"
           role="switch"
@@ -124,10 +148,10 @@ function Panel({ onClose }: { onClose: () => void }) {
       </div>
       {devMode && <DevSettings onClose={onClose} />}
       <p className="attribution">
-        Wetter: <a href="https://open-meteo.com/">Open-Meteo</a> · Orte: Open-Meteo, BigDataCloud, ©{' '}
-        <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>
+        {t.srcWeather}: <a href="https://open-meteo.com/">Open-Meteo</a> · {t.srcPlaces}: Open-Meteo,
+        BigDataCloud, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>
         <br />
-        Nichts wird gespeichert. Inspiriert von (Not Boring) Weather.
+        {t.nothingStored}
       </p>
     </motion.div>
   )

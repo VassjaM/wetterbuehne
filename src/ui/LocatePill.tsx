@@ -1,4 +1,5 @@
 import { useLocateMe } from '../location/useStartLocation'
+import { useT } from '../i18n/useT'
 import { useApp } from '../state/store'
 import { PinIcon } from './icons'
 
@@ -20,6 +21,7 @@ export function LocatePill() {
   const status = useApp((s) => s.locationStatus)
   const searchOpen = useApp((s) => s.searchOpen)
   const locate = useLocateMe()
+  const { t } = useT()
   if (!useLocateVisible()) return null
 
   return (
@@ -31,10 +33,10 @@ export function LocatePill() {
       onClick={() => void locate()}
       aria-busy={status === 'locating'}
       disabled={status === 'locating'}
-      aria-label="Meinen Standort verwenden"
+      aria-label={t.useMyLocation}
     >
       <PinIcon size={13} />
-      {status === 'locating' ? 'Suche …' : 'Standort'}
+      {status === 'locating' ? t.locating : t.location}
     </button>
   )
 }

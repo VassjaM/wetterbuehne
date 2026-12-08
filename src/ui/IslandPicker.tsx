@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useCallback, useEffect, useRef } from 'react'
 import { ISLANDS, type IslandId } from '../domain/islands'
+import { useT } from '../i18n/useT'
 import { useApp } from '../state/store'
 import { useDialog } from './useDialog'
 
@@ -44,6 +45,7 @@ export function IslandPicker() {
 function Panel({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
   const island = useApp((s) => s.island)
+  const { t } = useT()
   const reduced = useApp((s) => s.reducedMotion)
   useDialog(ref, true, onClose)
 
@@ -67,7 +69,7 @@ function Panel({ onClose }: { onClose: () => void }) {
           : { opacity: 0, scale: 0.94, y: 8, transition: MENU_OUT }
       }
     >
-      <h2 id="island-picker-title">Insel wählen</h2>
+      <h2 id="island-picker-title">{t.chooseIsland}</h2>
       <div className="island-options" role="radiogroup" aria-labelledby="island-picker-title">
         {ISLANDS.map((i, n) => (
           <button
@@ -83,10 +85,10 @@ function Panel({ onClose }: { onClose: () => void }) {
           >
             <img className="island-option__preview" src={previewUrl(i.id)} alt="" width={64} height={64} />
             <span className="island-option__text">
-              <span className="island-option__name">{i.name}</span>
-              <span className="island-option__note">{i.note}</span>
+              <span className="island-option__name">{t.islands[i.id].name}</span>
+              <span className="island-option__note">{t.islands[i.id].note}</span>
             </span>
-            {i.id === island && <span className="island-option__badge">Aktiv</span>}
+            {i.id === island && <span className="island-option__badge">{t.active}</span>}
           </button>
         ))}
       </div>

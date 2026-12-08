@@ -1,5 +1,5 @@
 export interface SunEvent {
-  kind: 'Aufgang' | 'Untergang'
+  kind: 'rise' | 'set'
   time: Date
 }
 
@@ -14,7 +14,7 @@ export function nextSunEvent(
 ): SunEvent | null {
   if (!today) return null
   const t = now.getTime()
-  if (t < today.sunrise.getTime()) return { kind: 'Aufgang', time: today.sunrise }
-  if (t < today.sunset.getTime()) return { kind: 'Untergang', time: today.sunset }
-  return tomorrow ? { kind: 'Aufgang', time: tomorrow.sunrise } : null
+  if (t < today.sunrise.getTime()) return { kind: 'rise', time: today.sunrise }
+  if (t < today.sunset.getTime()) return { kind: 'set', time: today.sunset }
+  return tomorrow ? { kind: 'rise', time: tomorrow.sunrise } : null
 }

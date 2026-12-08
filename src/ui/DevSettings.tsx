@@ -1,14 +1,14 @@
 import { useEffect, useId, useState } from 'react'
 import {
   DEV_RAINBOW,
-  DEV_WEATHER_OPTIONS,
+  devWeatherOptions,
   devSceneState,
   formatDevHour,
   MANUAL_KEYS,
   nextDevHour,
-  type ManualKey,
 } from '../domain/devScene'
-import { gagsOf, islandDef, ISLANDS, statesOf, type GagId } from '../domain/islands'
+import { gagsOf, ISLANDS, statesOf, type GagId } from '../domain/islands'
+import { useT } from '../i18n/useT'
 import { useLocateMe } from '../location/useStartLocation'
 import { DEFAULT_PLACE, writeUrl } from '../location/urlState'
 import { live } from '../scene/live'
@@ -18,17 +18,6 @@ import { useApp } from '../state/store'
  * Entwicklermodus (Schalter in den Einstellungen): Wetter, Uhrzeit und Insel-Animationen von Hand steuern.
  * Nutzt denselben `sceneOverride` wie das Leva-Testpult – die übrige App-Logik bleibt unberührt.
  */
-
-const MANUAL_LABEL: Record<ManualKey, string> = {
-  rain: 'Regen',
-  snow: 'Schnee',
-  clouds: 'Wolken',
-  wind: 'Wind',
-  fog: 'Nebel',
-  thunder: 'Gewitter',
-  sunshine: 'Sonnenschein',
-  rainbow: 'Regenbogen',
-}
 
 /** Immer gemountet (auch bei geschlossenem Menü): rechnet den Szenen-Override und treibt den Zeitraffer. */
 export function DevDriver() {
@@ -116,13 +105,14 @@ function Slider(props: {
 export function DevSettings({ onClose }: { onClose: () => void }) {
   const dev = useApp((s) => s.dev)
   const setDev = useApp((s) => s.setDev)
-  const unit = useApp((s) => s.unit)
   const locateMe = useLocateMe()
   const weatherId = useId()
+  const { t } = useT()
+  const d = t.dev
 
   const island = useApp((s) => s.island)
-  const gags = gagsOf(island)
-  const states = statesOf(island)
+  const gags = gagsOf(island, t)
+  const states = statesOf(island, t)
   const [forced, setForced] = useState(live.input.forceState ?? 'auto')
   const force = (id: string) => {
     live.input.forceState = id === 'auto' ? undefined : id
@@ -157,22 +147,22 @@ export function DevSettings({ onClose }: { onClose: () => void }) {
   return (
     <section className="dev" aria-labelledby="dev-title">
       <h3 id="dev-title" className="label">
-        Entwickler
+        {d.title}
       </h3>
 
-      <Switch label="Wetter simulieren" checked={dev.active} onChange={(active) => setDev({ active })} />
+      <Switch label={d.simulate} checked={dev.active} onChange={(active) => setDev({ active })} />
 
       <fieldset className="dev-group" disabled={!dev.active}>
-        <legend className="sr-only">Simuliertes Wetter</legend>
+        <legend className="sr-only">{d.simulated}</legend>
         <div className="setting">
-          <label htmlFor={weatherId}>Wetterlage</label>
+          <label htmlFor={weatherId}>{d.weather}</label>
           <select
             id={weatherId}
             className="dev-select"
             value={dev.code}
             onChange={(e) => setDev({ code: Number(e.target.value) })}
           >
-            {DEV_WEATHER_OPTIONS.map((o) => (
+            {devWeatherOptions(t).map((o) => (
               <option key={o.code} value={o.code}>
                 {o.code} – {o.label}
               </option>
@@ -183,18 +173,18 @@ export function DevSettings({ onClose }: { onClose: () => void }) {
         {/* Regenbogen-Nachlauf prüfen: Regen ist vorbei, die Sonne kommt heraus (nur bei Wetterlage Regenbogen) */}
         {dev.code === DEV_RAINBOW && (
           <Slider
-            label="Regen vorbei vor"
+            label={d.rainAgo}
             value={dev.rainAgo}
             min={0}
             max={60}
             step={5}
-            display={dev.rainAgo === 0 ? 'regnet noch' : `${dev.rainAgo} min`}
+            display={dev.rainAgo === 0 ? d.stillRaining : `${dev.rainAgo} min`}
             onChange={(rainAgo) => setDev({ rainAgo })}
           />
         )}
 
         <Slider
-          label="Uhrzeit"
+          label={d.time}
           value={dev.hour}
           min={0}
           max={24}
@@ -209,13 +199,13 @@ export function DevSettings({ onClose }: { onClose: () => void }) {
             </button>
           ))}
           <button type="button" onClick={now}>
-            Jetzt
+            {t.now}
           </button>
         </div>
-        <Switch label="Zeitraffer" checked={dev.timelapse} onChange={(timelapse) => setDev({ timelapse })} />
+        <Switch label={d.timelapse} checked={dev.timelapse} onChange={(timelapse) => setDev({ timelapse })} />
 
         <Slider
-          label="Windrichtung"
+          label={d.windDirection}
           value={dev.windDirection}
           min={0}
           max={360}
@@ -224,12 +214,12 @@ export function DevSettings({ onClose }: { onClose: () => void }) {
           onChange={(windDirection) => setDev({ windDirection })}
         />
 
-        <Switch label="Werte von Hand" checked={dev.manual} onChange={(manual) => setDev({ manual })} />
+        <Switch label={d.manual} checked={dev.manual} onChange={(manual) => setDev({ manual })} />
         {dev.manual &&
           MANUAL_KEYS.map((k) => (
             <Slider
               key={k}
-              label={MANUAL_LABEL[k]}
+              label={d.values[k]}
               value={dev[k]}
               min={0}
               max={1}
@@ -240,7 +230,7 @@ export function DevSettings({ onClose }: { onClose: () => void }) {
           ))}
       </fieldset>
 
-      <p className="label dev-sub">Insel</p>
+      <p className="label dev-sub">{d.island}</p>
       <div className="dev-chips">
         {ISLANDS.map((i) => (
           <button
@@ -249,16 +239,18 @@ export function DevSettings({ onClose }: { onClose: () => void }) {
             aria-pressed={i.id === island}
             onClick={() => useApp.getState().setIsland(i.id)}
           >
-            {i.name}
+            {t.islands[i.id].name}
           </button>
         ))}
       </div>
 
       {/* Welche Animationen es gibt, steht im Insel-Register (src/domain/islands.ts) */}
-      <p className="label dev-sub">Antippen · {islandDef(island).name}</p>
+      <p className="label dev-sub">
+        {d.tap} · {t.islands[island].name}
+      </p>
       <div className="dev-chips">
         <button type="button" onClick={() => gag()}>
-          Zufall
+          {d.random}
         </button>
         {gags.map((g) => (
           <button key={g.id} type="button" onClick={() => gag(g.id)}>
@@ -269,7 +261,7 @@ export function DevSettings({ onClose }: { onClose: () => void }) {
 
       {states.length > 0 && (
         <>
-          <p className="label dev-sub">Zustand</p>
+          <p className="label dev-sub">{d.state}</p>
           <div className="dev-chips">
             {states.map((st) => (
               <button key={st.id} type="button" aria-pressed={forced === st.id} onClick={() => force(st.id)}>
@@ -280,31 +272,28 @@ export function DevSettings({ onClose }: { onClose: () => void }) {
         </>
       )}
 
-      <p className="label dev-sub">App</p>
+      <p className="label dev-sub">{d.app}</p>
       <div className="dev-chips">
         <button type="button" onClick={thenOpen(() => useApp.getState().setDetailOpen(true))}>
-          Details öffnen
+          {d.openDetails}
         </button>
         <button type="button" onClick={thenOpen(() => useApp.getState().setSearchOpen(true))}>
-          Suche öffnen
+          {d.openSearch}
         </button>
         <button type="button" onClick={() => void locateMe()}>
-          Standort orten
+          {d.locate}
         </button>
         <button
           type="button"
           onClick={() => {
             useApp.getState().setPlace(DEFAULT_PLACE)
-            writeUrl(DEFAULT_PLACE, unit, 'replace')
+            writeUrl({ ...useApp.getState(), place: DEFAULT_PLACE }, 'replace')
           }}
         >
-          Standardort
+          {d.defaultPlace}
         </button>
-        <button
-          type="button"
-          onClick={() => useApp.getState().showToast('Test-Hinweis aus dem Entwicklermodus')}
-        >
-          Hinweis testen
+        <button type="button" onClick={() => useApp.getState().showToast(d.testToastText)}>
+          {d.testToast}
         </button>
       </div>
     </section>

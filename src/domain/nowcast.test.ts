@@ -28,7 +28,7 @@ describe('rainNowcast', () => {
     expect(r?.text).toBe('Kein Regen in den nächsten 2 Stunden')
   })
   it('kann Schnee sagen', () => {
-    expect(rainNowcast(series([0.2, 0]), NOW, TZ, 'Schnee')?.text).toBe('Schnee hört um 14:15 auf')
+    expect(rainNowcast(series([0.2, 0]), NOW, TZ, 'snow')?.text).toBe('Schnee hört um 14:15 auf')
   })
   it('ignoriert Vergangenes und liefert null ohne Daten', () => {
     const old = series([1, 1]).map((p) => ({ ...p, time: new Date(p.time.getTime() - 3 * 3600_000) }))
