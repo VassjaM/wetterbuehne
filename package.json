@@ -13,7 +13,8 @@
     "format": "prettier --write src",
     "models": "node tools/build-placeholders.mjs",
     "shot": "node tools/shot.mjs",
-    "previews": "node tools/island-previews.mjs"
+    "previews": "node tools/island-previews.mjs",
+    "icons": "node tools/app-icons.mjs"
   },
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "^5.3.0",
