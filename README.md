@@ -1,109 +1,107 @@
 # Wetterbühne
 
-Das Wetter als kleine schwebende Insel im PlayStation-1-Look. Regen, Schnee, Wind, Nebel, Gewitter, Sonnenstand und
-Tageszeit sind direkt an der Insel zu sehen – darunter steht die Temperatur groß und gut lesbar.
+The weather as a small floating island in PlayStation 1 style. Rain, snow, wind, fog, thunderstorms, the sun's position
+and the time of day show up directly on the island – with the temperature below it, big and easy to read.
 
-Läuft komplett im Browser: **kein Server, kein Konto, keine Speicherung** (auch kein Cookie oder localStorage).
-Mobile first, mit eigenem Layout für den Desktop.
+Runs entirely in the browser: **no server, no account, no storage** (not even cookies or localStorage).
+Mobile first, with its own layout for desktop.
 
-> Inspiriert von [(Not Boring) Weather](https://www.notboring.software/product/weather).
-> Eigener Name, eigener Look, eigener Code – keine Assets oder Markenelemente des Originals.
+> Inspired by [(Not Boring) Weather](https://www.notboring.software/product/weather).
 
 <p align="center">
-  <img src="docs/screenshots/mobil-tag.png" width="190" alt="Wieseninsel bei Sonne und lockeren Wolken" />
-  <img src="docs/screenshots/mobil-regenbogen.png" width="190" alt="Schauer mit Sonne und Regenbogen" />
-  <img src="docs/screenshots/mobil-nacht-schnee.png" width="190" alt="Schneefall in der Nacht, Fenster leuchten" />
-  <img src="docs/screenshots/mobil-kuhinsel.png" width="190" alt="Kuhinsel mit grasender Kuh" />
+  <img src="docs/screenshots/mobil-tag.png" width="190" alt="Meadow island in sunshine with scattered clouds" />
+  <img src="docs/screenshots/mobil-regenbogen.png" width="190" alt="Showers with sun and a rainbow" />
+  <img src="docs/screenshots/mobil-nacht-schnee.png" width="190" alt="Snowfall at night, windows glowing" />
+  <img src="docs/screenshots/mobil-kuhinsel.png" width="190" alt="Cow island with a grazing cow" />
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/desktop.png" width="780" alt="Desktop-Layout mit Palmeninsel links und Wetterdaten rechts" />
+  <img src="docs/screenshots/desktop.png" width="780" alt="Desktop layout with the palm island on the left and weather data on the right" />
 </p>
 
-## Funktionen
+## Features
 
-- **Wetterinsel in 3D** – Low-Poly mit groben Pixeltexturen und „wabernden" Ecken wie auf der PS1. Bäume biegen sich
-  im Wind, Windstreifen ziehen vorbei, nachts leuchten die Fenster, bei Regen entsteht eine Pfütze, bei Schnee eine
-  Schneedecke. Bei Schauern mit tief stehender Sonne erscheint ein Regenbogen.
-- **Drei Inseln zur Auswahl** – Wieseninsel, Palmeninsel und Kuhinsel (Knopf „Insel" unten rechts, mit Vorschaubild).
-  Die Kuh lebt ihr eigenes Leben: grasen, herumlaufen, wiederkäuen, liegen, schlafen – und bei Kälte frieren.
-- **Versteckte Animationen** – Teile der Insel antippen (Baum, Haus, Fahne, Steine …) oder die Insel drehen.
-- **Ortssuche** – der Such-Knopf unten verwandelt sich in eine Suchleiste. Gesucht wird in allen Sprachen zugleich
-  („Кёльн" findet Köln); „Zuletzt gesucht" gilt nur für die Sitzung.
-- **Eigener Standort** – auf Wunsch über die Standort-Pille unten links.
-- **Detailansicht** – Temperatur antippen: 12 Stunden, 7 Tage, Wind mit Richtung und Böen, Regen in
-  15-Minuten-Schritten, Luftfeuchte, UV-Index, Sonnenauf- und -untergang.
-- **Wechsel mit Flug** – beim Orts- oder Inselwechsel fliegt die Insel nach oben weg, die neue fällt herein.
-- **9 Sprachen** – Deutsch, English, Français, Español, Italiano, Português, Nederlands, Polski, Русский.
-  Ortsnamen erscheinen in der gewählten Sprache. Dazu °C/°F in den Einstellungen.
-- **Als App auf dem Home-Bildschirm** – im Browser „Zum Home-Bildschirm" wählen: startet im Vollbild ohne Browserleiste.
-- **Barrierearm** – „Animationen reduzieren" (folgt auch der Systemeinstellung), Tastaturbedienung, Fokus-Falle in
-  Dialogen, Schriftfarbe passt sich der Himmelshelligkeit an.
+- **3D weather island** – low poly with coarse pixel textures and "wobbly" vertices like on the PS1. Trees bend in
+  the wind, wind streaks drift past, windows light up at night, rain leaves a puddle, snow a blanket of snow.
+  Showers with a low sun bring out a rainbow.
+- **Three islands to choose from** – Meadow island, Palm island and Cow island. The cow lives its own life: grazing, wandering, chewing the cud, lying down, sleeping – and shivering in the cold.
+- **Hidden animations** – tap parts of the island (tree, house, flag, stones …) or rotate the island.
+- **Place search** – the search button at the bottom turns into a search bar. It searches in all languages at once
+  ("Кёльн" finds Cologne); "Recent searches" only lasts for the session.
+- **Your location** – on request, via the location pill bottom left.
+- **Detail view** – tap the temperature: 12 hours, 7 days, wind with direction and gusts, rain in 15-minute steps,
+  humidity, UV index, sunrise and sunset.
+- **Switching with a flight** – when changing place or island, the island flies off upwards and the new one drops in.
+- **9 languages** – Deutsch, English, Français, Español, Italiano, Português, Nederlands, Polski, Русский.
+  Place names appear in the chosen language. Plus °C/°F in the settings.
+- **Accessible** – "Reduce motion" (also follows the system setting), keyboard control, focus trap in dialogs,
+  text color adapts to the brightness of the sky.
 
 <p align="center">
-  <img src="docs/screenshots/detailansicht.png" width="260" alt="Detailansicht mit Stunden, 7 Tagen, Wind und Regen" />
+  <img src="docs/screenshots/detailansicht.png" width="260" alt="Detail view with hours, 7 days, wind and rain" />
 </p>
 
-### Ort in der URL
+### Location in the URL
 
-`?place=Wien&lat=48.2085&lon=16.3721` – so lässt sich ein Ort als Link teilen. Optional dazu `&unit=f` für °F und
-`&lang=en` für die Sprache (steht nur in der URL, wenn sie von der Browsersprache abweicht). Gesuchte Orte tragen
-außerdem ihre GeoNames-`id`, damit der Name in jeder Sprache richtig angezeigt wird.
-Ältere Links mit `ort`, `einheit` und `sprache` funktionieren weiterhin.
+`?place=Wien&lat=48.2085&lon=16.3721` – this way a place can be shared as a link. Optionally add `&unit=f` for °F and
+`&lang=en` for the language (only in the URL if it differs from the browser language). Searched places also carry
+their GeoNames `id`, so the name is shown correctly in every language.
+Older links with `ort`, `einheit` and `sprache` still work.
 
-Reihenfolge beim Start: **Ort aus der URL → eigener Standort (falls erlaubt) → Köln**.
-Der eigene Standort wird bewusst nicht in die URL geschrieben.
+Order on startup: **place from the URL → your own location (if allowed) → Cologne**.
+Your own location is deliberately not written to the URL.
 
-## Schnellstart
+## Quick start
 
 ```bash
-npm ci               # Abhängigkeiten installieren
-npm run dev          # Entwicklungsserver, http://localhost:5173
-npm test             # Tests (Vitest, reine Logik ohne 3D)
+npm ci               # install dependencies
+npm run dev          # development server, http://localhost:5173
+npm test             # tests (Vitest, pure logic without 3D)
 npm run lint         # ESLint
-npm run format       # Code einheitlich formatieren (Prettier)
-npm run build        # Produktions-Build nach dist/
-npm run preview      # fertigen Build lokal ansehen
+npm run format       # format code consistently (Prettier)
+npm run build        # production build to dist/
+npm run preview      # view the finished build locally
 ```
 
-Der Standort funktioniert nur über HTTPS oder `localhost`.
+Location only works over HTTPS or on `localhost`.
 
-## Projektaufbau
+## Project structure
 
 ```
-index.html              Einstieg (lädt src/main.tsx)
+index.html              entry point (loads src/main.tsx)
 public/
-  models/               fertige Inselmodelle (.glb, Textur eingebettet)
-  islands/              2D-Vorschaubilder für die Inselauswahl
-  manifest.webmanifest  App-Manifest für den Home-Bildschirm (+ Icons)
-docs/screenshots/       Bilder für diese README
+  models/               finished island models (.glb, texture embedded)
+  islands/              2D preview images for the island picker
+  manifest.webmanifest  app manifest for the home screen (+ icons)
+docs/screenshots/       images for this README
 src/
-  main.tsx, App.tsx     Start der App und Anordnung aller Bausteine
-  data/                 Abfragen an Open-Meteo, BigDataCloud, Nominatim + eigene Datentypen
-  domain/               reine, getestete Logik: Wetter → Szene, Texte, Formate, Flug-Ablauf (*.test.ts daneben)
-  i18n/                 Übersetzungen ohne Bibliothek – de.ts ist die Vorlage, jede Sprache eine Datei
-  location/             Ort beim Start, Standort, Ort in der URL
-  state/                globaler Zustand (zustand) – nur im Speicher
-  scene/                3D-Szene mit React Three Fiber: Inseln, Wolken, Niederschlag, Sonne, Kamera
-  ui/                   Oberfläche über der Szene: Suche, Details, Menüs, Knöpfe, Symbole
-  styles/               tokens.css (Farben, Schriften, Größen) und global.css (alle Stile)
+  main.tsx, App.tsx     app startup and arrangement of all building blocks
+  data/                 requests to Open-Meteo, BigDataCloud, Nominatim + own data types
+  domain/               pure, tested logic: weather → scene, texts, formats, flight sequence (*.test.ts alongside)
+  i18n/                 translations without a library – de.ts is the template, one file per language
+  location/             place on startup, geolocation, place in the URL
+  state/                global state (zustand) – in memory only
+  scene/                3D scene with React Three Fiber: islands, clouds, precipitation, sun, camera
+  ui/                   interface on top of the scene: search, details, menus, buttons, icons
+  styles/               tokens.css (colors, fonts, sizes) and global.css (all styles)
 ```
 
-Die drei Schichten bleiben getrennt: **Daten** (`data/`) → **Logik** (`domain/`, ohne React/Three) →
-**Darstellung** (`scene/` für 3D, `ui/` für HTML). Die 3D-Szene liest jedes Bild nur einen gemeinsamen Zustand
-(`scene/live.ts`), der weich zum Zielwetter überblendet wird. Text steht nie im 3D-Bild, sondern immer als HTML darüber.
+The three layers stay separate: **data** (`data/`) → **logic** (`domain/`, without React/Three) →
+**presentation** (`scene/` for 3D, `ui/` for HTML). Every frame, the 3D scene reads only one shared state
+(`scene/live.ts`), which is smoothly blended towards the target weather. Text never appears in the 3D image, always
+as HTML on top of it.
 
-Neue Sprache: Datei in `src/i18n/` anlegen (`export const xx: Messages = {…}` – fehlende Texte sind Typfehler) und in
-`src/i18n/index.ts` eintragen.
+New language: create a file in `src/i18n/` (`export const xx: Messages = {…}` – missing texts are type errors) and
+register it in `src/i18n/index.ts`.
 
-Die Inselmodelle werden lokal mit einem eigenen Generator bzw. in [Blockbench](https://www.blockbench.net/) erstellt;
-im Repo liegen nur die fertigen Dateien in `public/models/`.
+The island models are created locally with a custom generator or in [Blockbench](https://www.blockbench.net/);
+the repo only contains the finished files in `public/models/`.
 
-## Datenquellen & Lizenzen
+## Data sources & licenses
 
-- Wetter: [Open-Meteo](https://open-meteo.com/) – CC BY 4.0 (Hinweis in Detailansicht und Einstellungen)
-- Ortssuche: [Open-Meteo Geocoding](https://open-meteo.com/en/docs/geocoding-api) (GeoNames, CC BY 4.0)
-- Koordinaten → Stadt: [BigDataCloud](https://www.bigdatacloud.com/free-api/free-reverse-geocode-to-city-api)
-  (kostenlose Client-API), ersatzweise [Nominatim](https://nominatim.org/) © OpenStreetMap-Mitwirkende (ODbL)
-- Schriften (SIL Open Font License, selbst gehostet über Fontsource): Oswald (Temperatur), Chakra Petch
-  (Wetterbeschreibung), Pixelify Sans (Labels, Ortsname), JetBrains Mono (Daten und Text)
+- Weather: [Open-Meteo](https://open-meteo.com/) – CC BY 4.0 (credited in the detail view and settings)
+- Place search: [Open-Meteo Geocoding](https://open-meteo.com/en/docs/geocoding-api) (GeoNames, CC BY 4.0)
+- Coordinates → city: [BigDataCloud](https://www.bigdatacloud.com/free-api/free-reverse-geocode-to-city-api)
+  (free client API), with [Nominatim](https://nominatim.org/) © OpenStreetMap contributors (ODbL) as fallback
+- Fonts (SIL Open Font License, self-hosted via Fontsource): Oswald (temperature), Chakra Petch
+  (weather description), Pixelify Sans (labels, place name), JetBrains Mono (data and text)
